@@ -25,13 +25,13 @@ Download an official BodyOS SDK package and review its version, supported platfo
 
 ### BodyOS SDK
 
-- [SDK Developer Guide](api/README.md): Learn the `bodyos-daemon + dual client socket` architecture, core capabilities, deployment, quick integration, and troubleshooting guidance.
+- [SDK Developer Guide](api/README.en.md): Learn the `bodyos-daemon + dual client socket` architecture, core capabilities, deployment, quick integration, and troubleshooting guidance.
 - **API Reference**
-    - [C++ API](api/C++_API_Reference.md): Review the lifecycle, control, sensor, configuration, BLE, alarm, and recording interfaces of `BodyClient`.
-    - [Python API](api/Python_API_Reference.md): Review the Python client's work modes, control, sensor, configuration, BLE, alarm, and recording interfaces.
+    - [C++ API](api/C++_API_Reference.en.md): Review the lifecycle, control, sensor, configuration, BLE, alarm, and recording interfaces of `BodyClient`.
+    - [Python API](api/Python_API_Reference.en.md): Review the Python client's work modes, control, sensor, configuration, BLE, alarm, and recording interfaces.
 - [Integration Libraries (Planned)](api/integration-libraries.md): Future libraries and adapters for integrating third-party sensors and external devices.
 
-### [Official Examples](api/Examples_Guide.md)
+### [Official Examples](api/Examples_Guide.en.md)
 
 Explore four official examples, each available in C++ and Python:
 
@@ -44,11 +44,11 @@ Explore four official examples, each available in C++ and Python:
 
 1. Read [System Components and Development Boundaries](product/overview.md) to understand the accessible scope.
 2. Review the [Exo Belt](product/exo-belt.md) and [B-core Pi 1](product/b-core-pi-1.md) framework pages as needed.
-3. Go to [Installation](installation/index.md) to download and verify the SDK package for your platform.
-4. Read the [SDK Developer Guide](api/README.md) to understand the runtime architecture and complete deployment.
-5. Under **API Reference**, choose the [C++ API](api/C++_API_Reference.md) or [Python API](api/Python_API_Reference.md) for your project language.
+3. Go to [Installation](installation/index.en.md) to download and verify the SDK package for your platform.
+4. Read the [SDK Developer Guide](api/README.en.md) to understand the runtime architecture and complete deployment.
+5. Under **API Reference**, choose the [C++ API](api/C++_API_Reference.en.md) or [Python API](api/Python_API_Reference.md) for your project language.
 6. When integrating third-party sensors or devices, check the delivery status under [Integration Libraries](api/integration-libraries.md).
-7. Finish with the [Official Examples](api/Examples_Guide.md) to build your first working program.
+7. Finish with the [Official Examples](api/Examples_Guide.en.md) to build your first working program.
 
 ## Current Documentation Scope
 

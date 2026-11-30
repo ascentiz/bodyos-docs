@@ -12,6 +12,30 @@
 /run/bodyos/ ← 运行时（升级不动）
 ```
 
+## 系统依赖检查
+
+在整个 SD 卡镜像上部署或升级后，可运行：
+
+```bash
+sudo ./check_bodyos_dependencies.sh
+```
+
+如果已安装的运行依赖和权限都正常，脚本只需确认并输出：
+
+```text
+[OK] All BodyOS runtime dependencies are installed.
+```
+
+脚本会检查以下内容，并只列出缺失项：
+
+- `python3`、`systemd`、`udev`、`tar`、`stty`、动态链接缓存
+- Debian 包：`python3`、`zlib1g`、`libgpiod3`、`libsystemd0`、`bluez`、`systemd`、`udev`、`tar`、`coreutils`
+- 运行库：`libgpiod.so*`、`libsystemd.so*`、`libz.so*`
+- 用户和组：`bodyos`、`dialout`、`spi`、`gpio`
+- `/dev/ttyAMA*` 串口设备和蓝牙子系统
+
+发现缺失的 Debian 包时，脚本会直接输出对应的 `apt install` 命令。
+
 ## 首次安装
 
 ```bash

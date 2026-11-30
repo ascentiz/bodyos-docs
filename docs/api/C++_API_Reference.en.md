@@ -1,6 +1,6 @@
 # C++ API Reference (`client.hpp`)
 
-[← Back to the BodyOS SDK Developer Guide](./README.md)
+[← Back to the BodyOS SDK Developer Guide](./README.en.md)
 
 This module provides the C++ client interface for communicating with `bodyos-daemon`. It is intended for real-time control scenarios that require very high performance.
 
@@ -38,11 +38,11 @@ explicit BodyClient(const std::string& sock_path);
 
 ## 3. High-Frequency Motor Control
 
-These interfaces are intended for use in a 1000 Hz control loop. The lower layer uses one-way transmission and never blocks the main thread.
+Torque, velocity, and position use non-blocking one-way transmission suitable for a high-frequency control loop. Motor enable waits synchronously for cached status confirmation and is not suitable for that loop.
 
 | Interface | Description |
 | :--- | :--- |
-| `void set_motor_enable(bool enable, uint8_t node_mask = 0x0F)` | Enables or disables motors. `node_mask` is a bit mask:<br>`0x01` left hip, `0x02` right hip, `0x04` left knee, `0x08` right knee; `0x0F` selects all motors. |
+| `void set_motor_enable(bool enable, uint8_t node_mask = 0x0F)` | Requires `USER_CONTROL`. Sends a one-way command up to three times and confirms present nodes using cached status words updated by driver reports. The device type comes from a BLE heartbeat received within 1.5 seconds; an absent heartbeat, unsupported type, or failed confirmation raises an error. When disabling with an unknown device type, the command is still attempted once before reporting the error. `node_mask`: `0x01` left hip, `0x02` right hip, `0x04` left knee, `0x08` right knee; `0x0F` or `0x00` selects all. |
 | `void set_torque(uint8_t node_mask, const float nm[4])` | Sends torque commands in Nm.<br>**Limit**: `[-2.0, 2.0]`. |
 | `void set_velocity(uint8_t node_mask, const float turn_s[4])` | Sends velocity commands in revolutions per second.<br>**Limit**: `[-40.0, 40.0]`. |
 | `void set_position(uint8_t node_mask, const float turn[4])` | Sends position commands in revolutions.<br>**Limit**: `[-32.0, 32.0]`. |
@@ -51,7 +51,7 @@ These interfaces are intended for use in a 1000 Hz control loop. The lower layer
 
 | Interface | Description |
 | :--- | :--- |
-| `void set_gait_mode(uint8_t mode)` | `0` = lower-level algorithm controls the system; `1` = direct user control. |
+| `void set_gait_mode(uint8_t mode)` | `0` = lower-level algorithm controls the system; `1` = direct user control. Reads back after each setting, up to 3 attempts; throws `BodyOsError` on failure. |
 | `uint8_t get_gait_mode()` | Returns the gait-control mode: `0` = lower-level algorithm; `1` = direct user control. |
 | `std::string get_firmware_version()` | Returns the firmware version of the lower-level controller. |
 
@@ -93,7 +93,7 @@ These interfaces are safer and do not require knowledge of the complete data str
 
 | Interface | Description |
 | :--- | :--- |
-| `void update_ble_assist(mode, scene, level, pause)` | Incrementally updates assist parameters. The current lower-level heartbeat is retrieved as the baseline; only supplied parameters are changed, while omitted parameters retain their original values. |
+| `void update_ble_assist(mode, scene, level, pause, auto_recognize, ease_scene_bit_switch, acc_scene_bit_switch, train_scene_bit_switch)` | Incrementally updates assist parameters. The current lower-level heartbeat is used as the baseline; only supplied parameters are changed, while omitted parameters retain their original values. Supported fields include mode, scene, level, pause, auto-recognition, and the three scene bit switches. EASE/ACC masks range from `0x000F` to `0x07FF` with the low 4 bits fixed to `1`; the TRAIN mask ranges from `0x03` to `0x0F` with the low 2 bits fixed to `1`. |
 | `void update_ble_boost(uint8_t active)` | Incrementally updates Boost mode (`0` = start, `1` = stop). |
 | `void update_ble_expert(mode, smooth, base, speed...)` | Incrementally updates expert-mode parameters. |
 

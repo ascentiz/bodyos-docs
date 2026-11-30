@@ -1,8 +1,8 @@
 # Official Example Guide
 
-[← Back to the BodyOS SDK Developer Guide](./README.md)
+[← Back to the BodyOS SDK Developer Guide](./README.en.md)
 
-This guide explains the four official demos under `bin/` (C++) and `python/`, helping you quickly understand BodyOS SDK best practices and safety mechanisms.
+This guide explains the five official demos under `bin/` (C++) and `python/`, helping you quickly understand BodyOS SDK best practices and safety mechanisms.
 
 > **📌 General notes**:
 >
@@ -56,13 +56,17 @@ python3 body_assist_control.py -m 0 -s 2 -l 50
 - `-s` (`scene`): Scenario index; valid ranges depend on the selected mode. Use `-h` or `--help` for details.
 - `-l` (`level`): Assist level from `0` to `100%`.
 - `-p` (`pause`): `0` = run, `1` = pause.
+- `-a` (`auto`): Scenario automatic-recognition switch; `0` = off, `1` = on.
+- `-e` (`ease`): EASE scene mask; range `0x000F`–`0x07FF`. The low 4 bits are fixed to `1`; remaining bits use `0` = off, `1` = on.
+- `-c` (`acc`): ACC scene mask; range `0x000F`–`0x07FF`. The low 4 bits are fixed to `1`; remaining bits use `0` = off, `1` = on.
+- `-t` (`train`): TRAIN scene mask; range `0x03`–`0x0F`. The low 2 bits are fixed to `1`; remaining bits use `0` = off, `1` = on.
 - `-r` (`read`): Read the current status and exit without writing changes.
 
 ### Core Logic and Safety Mechanisms
 
 1. **Control ownership**: After startup, the program checks `gait_mode`. If the value is not `0`, meaning the lower layer is not controlled by the compute unit, the program switches modes and **reads the value back for verification** before continuing.
-2. **Incremental update**: The program uses `update_ble_assist`. The SDK first obtains the current heartbeat through the background stream as a baseline, then **overwrites only the supplied `-m/-s/-l` parameters**. Other parameters, such as automatic-recognition switches and other scenario fields, retain their original values and are not accidentally cleared.
-3. **Parameter validation**: Before sending a command to the daemon, the SDK rejects an invalid scenario value, such as scenario 5 in TRAIN mode, or an assist level above 100%.
+2. **Incremental update**: The program uses `update_ble_assist`. The SDK first obtains the current heartbeat through the background stream as a baseline, then **overwrites only the supplied parameters**. For example, `-l 50` changes only the assist level. Parameters such as the automatic-recognition switch and scene masks retain their original values unless explicitly supplied.
+3. **Parameter validation**: Before sending a command to the daemon, the SDK rejects invalid mode, scene, pause, automatic-recognition, level, and scene-mask values. EASE/ACC masks are limited to their low 11 bits with the low 4 bits fixed to `1`; TRAIN masks are limited to their low 4 bits with the low 2 bits fixed to `1`.
 
 ---
 
@@ -90,7 +94,32 @@ python3 body_expert_control.py --smooth 50 --base 10
 
 ---
 
-## 4. `direct_motor_control` (Direct Low-Level Motor Control)
+## 4. `body_boost_control` (BLE Boost-Mode Control)
+
+**Purpose**: Sends a Boost-mode request to the BLE controller, or reads the current Boost status.
+
+### Run
+
+```bash
+# C++ version: start executing Boost
+./bin/body_boost_control -m 0
+
+# Python version
+python3 body_boost_control.py -m 0
+```
+
+- `-m` (`mode`): `boost_mode` value; `0` = start executing Boost, `1`.
+- `-r` (`read`): Read the current Boost status from the cache and exit without writing changes.
+
+### Core Logic and Safety Mechanisms
+
+1. **Control ownership**: Before writing, the program requests `AZ_CONTROL` and checks `gait_mode`. If the value is not `0`, it switches modes and **reads the value back for verification**.
+2. **Incremental update**: `update_ble_boost` first synchronizes the heartbeat as a baseline and changes only `boost_mode`.
+3. **One-way send**: The request is sent without waiting for a reply. The example only reports that the request was sent; this does not mean the device has confirmed it.
+
+---
+
+## 5. `direct_motor_control` (Direct Low-Level Motor Control)
 
 **Purpose**: Bypasses all gait algorithms and sends torque, velocity, or position commands directly to the four motor controllers. This example includes software- and hardware-level safety limits and is intended for motor testing or custom algorithm development.
 
@@ -113,6 +142,4 @@ python3 direct_motor_control.py -m 0 -n 0x0F -v 1.0
 
 1. **Forced control takeover**: The program first requests `USER_CONTROL` mode, then calls `set_gait_mode(1)` to take control away from the lower-level algorithm. It continues only after **reading the setting back to verify** that control ownership is correct.
 2. **Physical safety limits**: Before a value is passed to the SDK, the example enforces the safety ranges—torque ±2.0 Nm, velocity ±40 revolutions per second, and position ±32 revolutions—and reports the applied limit in the terminal.
-3. **Non-blocking shutdown (critical)**:
-    - **C++**: On exit, the example calls `send_raw` to transmit the stop command one-way. It does not wait for an ACK and therefore cannot block during shutdown.
-    - **Python**: The control loop runs in a background thread. When the user presses `Ctrl+C`, the main thread sets `g_running` to `False`. In the `finally` block, it bypasses the regular wrapper, writes zero-velocity and disable commands directly to the socket with `wait_reply=False`, and applies a 0.2-second socket timeout. Even if the CAN bus is physically blocked, Python can disconnect and exit without hanging.
+3. **Shutdown**: The examples send zero velocity and request motor disable before returning control. Disable uses one-way transmission but waits for confirmation from the cached driver reports; failures are reported and do not guarantee that the motors stopped. If enabling fails, the examples also attempt to disable the motors.

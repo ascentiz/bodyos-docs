@@ -13,6 +13,30 @@
 /run/bodyos/ ← Runtime files (preserved during upgrades)
 ```
 
+## Runtime Dependency Check
+
+After deploying or upgrading from an SD-card image, run:
+
+```bash
+sudo ./check_bodyos_dependencies.sh
+```
+
+If all runtime dependencies and permissions are available, the script prints:
+
+```text
+[OK] All BodyOS runtime dependencies are installed.
+```
+
+The script reports only missing items and checks:
+
+- `python3`, `systemd`, `udev`, `tar`, `stty`, and the dynamic linker cache
+- Debian packages: `python3`, `zlib1g`, `libgpiod3`, `libsystemd0`, `bluez`, `systemd`, `udev`, `tar`, and `coreutils`
+- Runtime libraries: `libgpiod.so*`, `libsystemd.so*`, and `libz.so*`
+- The `bodyos`, `dialout`, `spi`, and `gpio` user/groups
+- `/dev/ttyAMA*` serial devices and the Bluetooth subsystem
+
+For missing Debian packages, the script prints an `apt install` command with the exact packages.
+
 ## First-Time Installation
 ```bash
 tar xzf bodyos-sdk-v2.0.0.tar.gz

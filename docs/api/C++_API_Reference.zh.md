@@ -1,6 +1,6 @@
 # C++ API Reference (`client.hpp`)
 
-[← 返回 BodyOS SDK 开发者手册](./README.md)
+返回主目录：[README](./README.zh.md)
 
 本模块提供与 `bodyos-daemon` 通信的 C++ 客户端接口。适用于需要极高性能的实时控制场景。
 
@@ -38,11 +38,11 @@ explicit BodyClient(const std::string& sock_path);
 
 ## 3. 驱动器高频控制
 
-以下接口建议在 1000Hz 控制循环中调用，底层采用单向发送机制，绝不阻塞主线程。
+力矩、速度和位置接口采用非阻塞单向发送，适用于高频控制循环。电机使能接口同步等待缓存状态确认，不适合在高频循环中调用。
 
 | 接口签名 | 详细说明 |
 | :--- | :--- |
-| `void set_motor_enable(bool enable, uint8_t node_mask = 0x0F)` | 电机使能/失能。`node_mask` 为位掩码：<br>`0x01`左髋, `0x02`右髋, `0x04`左膝, `0x08`右膝，`0x0F` 代表全部。 |
+| `void set_motor_enable(bool enable, uint8_t node_mask = 0x0F)` | 仅限 `USER_CONTROL`。单向发送指令，最多尝试 3 次，通过驱动器自动上报更新的缓存状态字确认实际存在节点。节点由最近 1.5 秒内的 BLE 心跳设备类型确定；心跳无效、设备类型不支持或确认失败时抛出异常。失能时若无法确定设备类型，仍会尝试发送一次后报错。`node_mask`：`0x01`左髋、`0x02`右髋、`0x04`左膝、`0x08`右膝，`0x0F` 或 `0x00` 表示全部。 |
 | `void set_torque(uint8_t node_mask, const float nm[4])` | 下发力矩 (Nm)。<br>**限幅**：`[-2.0, 2.0]`。 |
 | `void set_velocity(uint8_t node_mask, const float turn_s[4])` | 下发速度 (圈/秒)。<br>**限幅**：`[-40.0, 40.0]`。 |
 | `void set_position(uint8_t node_mask, const float turn[4])` | 下发位置 (圈)。<br>**限幅**：`[-32.0, 32.0]`。 |
@@ -50,7 +50,7 @@ explicit BodyClient(const std::string& sock_path);
 ### 步态与固件
 | 接口签名 | 详细说明 |
 | :--- | :--- |
-| `void set_gait_mode(uint8_t mode)` | 0 = 底层算法接管，1 = 用户直接接管。 |
+| `void set_gait_mode(uint8_t mode)` | 0 = 底层算法接管，1 = 用户直接接管。每次设置后回读确认，最多尝试 3 次；失败时抛出 `BodyOsError`。 |
 | `uint8_t get_gait_mode()` | 读取底层步态模式控制方式，0 = 底层算法接管，1 = 用户直接接管。 |
 | `std::string get_firmware_version()` | 获取底层控制器的固件版本号。 |
 
@@ -89,7 +89,7 @@ SDK 提供了两套接口：**增量接口**（推荐）与**全量结构体接�
 ### 6.1 增量接口（强烈推荐，安全且无需了解结构体）
 | 接口签名 | 详细说明 |
 | :--- | :--- |
-| `void update_ble_assist(mode, scene, level, pause)` | 增量更新助力参数。内部自动拉取当前底层心跳作为基准，只修改传入的参数，未传的参数保留原值。 |
+| `void update_ble_assist(mode, scene, level, pause, auto_recognize, ease_scene_bit_switch, acc_scene_bit_switch, train_scene_bit_switch)` | 增量更新助力参数。内部拉取当前底层心跳作为基准，只修改传入的参数，未传参数保留原值。支持模式、场景、挡位、暂停状态、自动识别及三组场景位图；EASE/ACC 位图范围 `0x000F~0x07FF`（低 4 位固定为 1），TRAIN 位图范围 `0x03~0x0F`（低 2 位固定为 1）。 |
 | `void update_ble_boost(uint8_t active)` | 增量更新 Boost 模式（0=启动，1=关闭）。 |
 | `void update_ble_expert(mode, smooth, base, speed...)` | 增量更新专家模式参数。 |
 

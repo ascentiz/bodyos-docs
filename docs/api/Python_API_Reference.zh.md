@@ -1,6 +1,6 @@
 # Python API Reference (`client.py`)
 
-[← 返回 BodyOS SDK 开发者手册](./README.md)
+返回主目录：[README](./README.zh.md)
 
 本模块提供一个零第三方依赖的纯 Socket 通信客户端，并在内部使用了 `ctypes` 完美对齐 C++ 的底层内存结构，实现了极高性能的数据解析。此外，Python 端还提供了更符合脚本习惯的高级增量接口与自动重连机制。
 
@@ -35,11 +35,11 @@ client = BodyClient(sock_path="/run/bodyos/bodyos.sock")
 
 ## 3. 驱动器高频控制
 
-Python 端的控制接口极其简单。所有传入的 `list` 长度如果不足 4 个，SDK 会自动补齐为 `0.0`。底层采用非阻塞发送机制，完美契合 1000Hz 的主控循环。
+所有传入的 `list` 长度如果不足 4 个，SDK 会自动补齐为 `0.0`。力矩、速度和位置采用非阻塞发送；电机使能同步等待缓存状态确认，不适合在高频循环中调用。
 
 | 接口签名 | 详细说明 |
 | :--- | :--- |
-| `set_motor_enable(enable: bool, node_mask: int = 0x0F)` | 电机使能/失能。`node_mask` 掩码，`0x0F` 代表全部 4 个电机。 |
+| `set_motor_enable(enable: bool, node_mask: int = 0x0F)` | 仅限 `USER_CONTROL`。单向发送指令，最多尝试 3 次，通过驱动器自动上报更新的缓存状态字确认实际存在节点。节点由最近 1.5 秒内的 BLE 心跳设备类型确定；心跳无效、设备类型不支持或确认失败时抛出 `BodyOsError`。失能时若无法确定设备类型，仍会尝试发送一次后报错。`node_mask` 的低 4 位分别对应左髋、右髋、左膝、右膝；`0x0F` 或 `0x00` 表示全部。 |
 | `set_torque(node_mask: int, torques: List[float])` | 下发力矩 (Nm)。<br>**限幅**：`[-2.0, 2.0]`。 |
 | `set_velocity(node_mask: int, speeds: List[float])` | 下发速度 (圈/秒)。<br>**限幅**：`[-40.0, 40.0]`。 |
 | `set_position(node_mask: int, positions: List[float])` | 下发位置 (圈)。<br>**限幅**：`[-32.0, 32.0]`。 |
@@ -47,7 +47,7 @@ Python 端的控制接口极其简单。所有传入的 `list` 长度如果不�
 ### 步态与固件
 | 接口签名 | 详细说明 |
 | :--- | :--- |
-| `set_gait_mode(mode: int)` | 0 = 底层算法接管，1 = 用户直接接管。 |
+| `set_gait_mode(mode: int)` | 0 = 底层算法接管，1 = 用户直接接管。每次设置后回读确认，最多尝试 3 次；失败时抛出 `BodyOsError`。 |
 | `int get_gait_mode()` | 读取底层步态模式控制方式，0 = 底层算法接管，1 = 用户直接接管。 |
 | `str get_firmware_version()` | 获取底层控制器的固件版本号。 |
 
@@ -87,7 +87,7 @@ if sensors and sensors.link_state == 1:
 ### 6.1 增量下发（强烈推荐，安全且无需了解结构体）
 | 接口签名 | 详细说明 |
 | :--- | :--- |
-| `update_ble_assist(mode, scene, level, active)` | 增量更新助力参数。例如：`update_ble_assist(level=50)` 仅改变挡位，模式与场景保留。 |
+| `update_ble_assist(mode, scene, level, active, auto_recognize, ease_scene_bit_switch, acc_scene_bit_switch, train_scene_bit_switch)` | 增量更新助力参数。例如：`update_ble_assist(level=50)` 仅改变挡位，其他参数保留。`active` 为 `0/1`（运行/暂停），`auto_recognize` 为 `0/1`（关闭/开启）。EASE/ACC 位图范围 `0x000F~0x07FF`（低 4 位固定为 1），TRAIN 位图范围 `0x03~0x0F`（低 2 位固定为 1）。 |
 | `update_ble_boost(active: int)` | 增量更新 Boost 模式（0=启动，1=关闭）。 |
 | `update_ble_expert(mode, smooth, base, speed, freq, resp, coeff)` | 增量更新专家模式参数。首次调用会自动静默拉取底层全量参数作为基准。 |
 

@@ -1,6 +1,6 @@
 # Python API Reference (`client.py`)
 
-[← Back to the BodyOS SDK Developer Guide](./README.md)
+[← Back to the BodyOS SDK Developer Guide](./README.en.md)
 
 This module provides a pure-socket client with no third-party dependencies. Internally, it uses `ctypes` to match the underlying C++ memory layout exactly, enabling high-performance data parsing. The Python client also provides script-friendly incremental interfaces and automatic reconnection.
 
@@ -36,11 +36,11 @@ client = BodyClient(sock_path="/run/bodyos/bodyos.sock")
 
 ## 3. High-Frequency Motor Control
 
-The Python control interfaces are intentionally simple. If an input `list` contains fewer than four values, the SDK automatically pads it with `0.0`. The lower layer uses non-blocking transmission, making these interfaces suitable for a 1000 Hz main control loop.
+If an input `list` contains fewer than four values, the SDK pads it with `0.0`. Torque, velocity, and position use non-blocking transmission; motor enable waits synchronously for cached status confirmation and is not suitable for a high-frequency loop.
 
 | Interface | Description |
 | :--- | :--- |
-| `set_motor_enable(enable: bool, node_mask: int = 0x0F)` | Enables or disables motors. `node_mask` is a bit mask; `0x0F` selects all four motors. |
+| `set_motor_enable(enable: bool, node_mask: int = 0x0F)` | Requires `USER_CONTROL`. Sends a one-way command up to three times and confirms present nodes using cached status words updated by driver reports. The device type comes from a BLE heartbeat received within 1.5 seconds; an absent heartbeat, unsupported type, or failed confirmation raises `BodyOsError`. When disabling with an unknown device type, the command is still attempted once before reporting the error. The low four `node_mask` bits select left hip, right hip, left knee, and right knee; `0x0F` or `0x00` selects all. |
 | `set_torque(node_mask: int, torques: List[float])` | Sends torque commands in Nm.<br>**Limit**: `[-2.0, 2.0]`. |
 | `set_velocity(node_mask: int, speeds: List[float])` | Sends velocity commands in revolutions per second.<br>**Limit**: `[-40.0, 40.0]`. |
 | `set_position(node_mask: int, positions: List[float])` | Sends position commands in revolutions.<br>**Limit**: `[-32.0, 32.0]`. |
@@ -49,7 +49,7 @@ The Python control interfaces are intentionally simple. If an input `list` conta
 
 | Interface | Description |
 | :--- | :--- |
-| `set_gait_mode(mode: int)` | `0` = lower-level algorithm controls the system; `1` = direct user control. |
+| `set_gait_mode(mode: int)` | `0` = lower-level algorithm controls the system; `1` = direct user control. Reads back after each setting, up to 3 attempts; raises `BodyOsError` on failure. |
 | `int get_gait_mode()` | Returns the gait-control mode: `0` = lower-level algorithm; `1` = direct user control. |
 | `str get_firmware_version()` | Returns the firmware version of the lower-level controller. |
 
@@ -93,7 +93,7 @@ These interfaces are safer and do not require knowledge of the complete data str
 
 | Interface | Description |
 | :--- | :--- |
-| `update_ble_assist(mode, scene, level, active)` | Incrementally updates assist parameters. For example, `update_ble_assist(level=50)` changes only the assist level while preserving the mode and scene. |
+| `update_ble_assist(mode, scene, level, active, auto_recognize, ease_scene_bit_switch, acc_scene_bit_switch, train_scene_bit_switch)` | Incrementally updates assist parameters. For example, `update_ble_assist(level=50)` changes only the assist level while preserving the other parameters. `active` is `0/1` (running/paused) and `auto_recognize` is `0/1` (off/on). EASE/ACC masks range from `0x000F` to `0x07FF` with the low 4 bits fixed to `1`; the TRAIN mask ranges from `0x03` to `0x0F` with the low 2 bits fixed to `1`. |
 | `update_ble_boost(active: int)` | Incrementally updates Boost mode (`0` = start, `1` = stop). |
 | `update_ble_expert(mode, smooth, base, speed, freq, resp, coeff)` | Incrementally updates expert-mode parameters. On the first call, the client silently retrieves the complete lower-level parameter set as the baseline. |
 
