@@ -15,10 +15,12 @@ This module provides the C++ client interface for communicating with `bodyos-dae
 
 ```cpp
 explicit BodyClient(const std::string& sock_path);
+BodyClient(const std::string& sock_path, const std::string& stream_sock_path);
 ~BodyClient();
 ```
 
 - **Parameter**: `sock_path` is normally `bodyos::ipc::DEFAULT_SOCK_PATH` (`/run/bodyos/bodyos.sock`).
+- **Streaming path**: The two-argument constructor accepts a streaming socket path; the existing constructor continues to use `/run/bodyos/bodyos_stream.sock`.
 - **Exception**: A failed socket connection or socket creation throws `BodyOsError`.
 - **Destructor**: `~BodyClient()` automatically stops the internal background streaming thread and safely closes the underlying socket handle.
 
@@ -136,7 +138,56 @@ These low-level pass-through interfaces are not recommended unless you understan
 
 ---
 
-## 8. Asynchronous Data Recording
+## 8. Communication Quality Statistics
+
+```cpp
+CommunicationStats stats = client.get_communication_stats();
+client.reset_communication_stats();
+```
+
+`CommunicationStats` provides synchronous IPC round-trip time, timeout counts,
+stream-frame sequence loss, stream interval jitter and the latest link state.
+It does not add fields to the hardware protocol.
+
+Statistics are maintained at two levels:
+
+- Synchronous IPC request and timeout counts are aggregated by the daemon and
+  published through POSIX shared memory. All SDK processes using the same
+  daemon observe the same snapshot.
+- IPC RTT, received stream frames, stream loss and stream jitter are maintained
+  locally by each SDK client process.
+
+The shared snapshot uses `/bodyos_communication_stats`; set
+`BODYOS_COMM_SHM_PATH` to use another segment name. Reads use a seqlock and
+do not block control or stream hot paths. Fire-and-forget control frames are
+excluded from IPC request, timeout and RTT statistics.
+
+Stream loss is inferred from daemon-broadcast `AllSensors::stream_seq` jumps.
+It is not an exact physical CAN/SPI/serial link-loss measurement.
+
+| Field | Meaning |
+| :--- | :--- |
+| `ipc_requests` | Synchronous IPC requests in the daemon shared snapshot; excludes control frames that do not wait for a reply. |
+| `ipc_timeouts` | Synchronous IPC timeout, close or read/write failures in the daemon shared snapshot. |
+| `ipc_rtt_avg_us` / `ipc_rtt_p95_us` | IPC round-trip average/P95 in microseconds. |
+| `ipc_rtt_jitter_us` | IPC round-trip jitter estimate in microseconds. |
+| `stream_frames_received` | Complete stream snapshots received by the client. |
+| `stream_frames_expected` | Stream frames inferred from `stream_seq`. |
+| `stream_frames_lost` | Stream frames inferred lost from `stream_seq` gaps. |
+| `stream_loss_rate` | `lost / expected`, in the range `[0,1]`. |
+| `stream_interval_avg_us` | Average stream frame interval in microseconds. |
+| `stream_interval_jitter_avg_us` | Average adjacent interval jitter in microseconds. |
+| `stream_interval_jitter_p95_us` | P95 adjacent interval jitter in microseconds. |
+| `link_connected` | Latest stream snapshot link state. |
+
+`reset_communication_stats()` clears the client's local RTT and stream-receive
+statistics and restarts the local stream sequence baseline. It does not reset
+the daemon-aggregated shared counters. A daemon-side reset operation is required
+to reset a process-shared measurement window.
+
+---
+
+## 9. Asynchronous Data Recording
 
 | Interface | Description |
 | :--- | :--- |

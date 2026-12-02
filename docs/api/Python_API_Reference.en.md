@@ -13,10 +13,12 @@ from bodyos import BodyClient, WorkMode, CsvRecordConfig
 ## 1. Initialization and Lifecycle
 
 ```python
-client = BodyClient(sock_path="/run/bodyos/bodyos.sock")
+client = BodyClient(sock_path="/run/bodyos/bodyos.sock",
+                    stream_sock_path="/run/bodyos/bodyos_stream.sock")
 ```
 
 - **Parameter**: `sock_path` defaults to the daemon's local control socket path.
+- **Streaming path**: `stream_sock_path` selects the streaming socket and retains the existing default.
 - **Exception**: A failed connection raises `BodyOsError`.
 - **Resource cleanup**: The client supports context management. Use `with BodyClient() as client:` when possible, or call `client.close()` after use to stop the background streaming thread safely.
 
@@ -95,7 +97,7 @@ These interfaces are safer and do not require knowledge of the complete data str
 | :--- | :--- |
 | `update_ble_assist(mode, scene, level, active, auto_recognize, ease_scene_bit_switch, acc_scene_bit_switch, train_scene_bit_switch)` | Incrementally updates assist parameters. For example, `update_ble_assist(level=50)` changes only the assist level while preserving the other parameters. `active` is `0/1` (running/paused) and `auto_recognize` is `0/1` (off/on). EASE/ACC masks range from `0x000F` to `0x07FF` with the low 4 bits fixed to `1`; the TRAIN mask ranges from `0x03` to `0x0F` with the low 2 bits fixed to `1`. |
 | `update_ble_boost(active: int)` | Incrementally updates Boost mode (`0` = start, `1` = stop). |
-| `update_ble_expert(mode, smooth, base, speed, freq, resp, coeff)` | Incrementally updates expert-mode parameters. On the first call, the client silently retrieves the complete lower-level parameter set as the baseline. |
+| `update_ble_expert(mode, smooth, base, speed, freq, resp, coeff)` | Incrementally updates expert-mode parameters. `mode` is 0 or 1; `smooth`, `base`, `speed`, `freq`, and `resp` range from -200 to 200; `coeff` ranges from -20 to 20. Invalid parameters raise `BodyOsError` before synchronization or sending. On the first call, the client silently retrieves the complete lower-level parameter set as the baseline. |
 
 ### 6.2 Cached Status Reads
 
@@ -136,7 +138,56 @@ These interfaces require detailed knowledge of the complete data structures.
 
 ---
 
-## 8. Asynchronous Compressed CSV Recording
+## 8. Communication Quality Statistics
+
+```python
+stats = client.get_communication_stats()
+client.reset_communication_stats()
+```
+
+`CommunicationStats` provides synchronous IPC round-trip time, timeout counts,
+stream-frame sequence loss, stream interval jitter and the latest link state.
+It does not add fields to the hardware protocol.
+
+Statistics are maintained at two levels:
+
+- Synchronous IPC request and timeout counts are aggregated by the daemon and
+  published through POSIX shared memory. All SDK processes using the same
+  daemon observe the same snapshot.
+- IPC RTT, received stream frames, stream loss and stream jitter are maintained
+  locally by each Python client process.
+
+The shared snapshot uses `/bodyos_communication_stats`; set
+`BODYOS_COMM_SHM_PATH` to use another segment name. Reads use a seqlock and
+do not block control or stream hot paths. Fire-and-forget control frames are
+excluded from IPC request, timeout and RTT statistics.
+
+Stream loss is inferred from daemon-broadcast `AllSensors.stream_seq` jumps.
+It is not an exact physical CAN/SPI/serial link-loss measurement.
+
+| Field | Meaning |
+| :--- | :--- |
+| `ipc_requests` | Synchronous IPC requests in the daemon shared snapshot; excludes control frames that do not wait for a reply. |
+| `ipc_timeouts` | Synchronous IPC timeout, close or read/write failures in the daemon shared snapshot. |
+| `ipc_rtt_avg_us` / `ipc_rtt_p95_us` | IPC round-trip average/P95 in microseconds. |
+| `ipc_rtt_jitter_us` | IPC round-trip jitter estimate in microseconds. |
+| `stream_frames_received` | Complete stream snapshots received by the client. |
+| `stream_frames_expected` | Stream frames inferred from `stream_seq`. |
+| `stream_frames_lost` | Stream frames inferred lost from `stream_seq` gaps. |
+| `stream_loss_rate` | `lost / expected`, in the range `[0,1]`. |
+| `stream_interval_avg_us` | Average stream frame interval in microseconds. |
+| `stream_interval_jitter_avg_us` | Average adjacent interval jitter in microseconds. |
+| `stream_interval_jitter_p95_us` | P95 adjacent interval jitter in microseconds. |
+| `link_connected` | Latest stream snapshot link state. |
+
+`reset_communication_stats()` clears the client's local RTT and stream-receive
+statistics and restarts the local stream sequence baseline. It does not reset
+the daemon-aggregated shared counters. A daemon-side reset operation is required
+to reset a process-shared measurement window.
+
+---
+
+## 9. Asynchronous Compressed CSV Recording
 
 The Python client includes an asynchronous double-buffered queue, so recording never blocks the main control loop.
 

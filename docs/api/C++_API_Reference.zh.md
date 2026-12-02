@@ -15,10 +15,12 @@
 
 ```cpp
 explicit BodyClient(const std::string& sock_path);
+BodyClient(const std::string& sock_path, const std::string& stream_sock_path);
 ~BodyClient();
 ```
 
 *   **参数**：`sock_path` 通常为 `bodyos::ipc::DEFAULT_SOCK_PATH`（即 `/run/bodyos/bodyos.sock`）。
+*   **推流路径**：双参数构造函数允许指定推流 Socket；单参数构造函数继续使用 `/run/bodyos/bodyos_stream.sock`。
 *   **异常**：如果 Socket 连接失败或创建失败，会抛出 `BodyOsError` 异常。
 *   **析构**：`~BodyClient()` 会自动停止内部的后台推流线程，并安全关闭底层 Socket 句柄。
 
@@ -127,7 +129,51 @@ SDK 提供了两套接口：**增量接口**（推荐）与**全量结构体接�
 
 ---
 
-## 8. 异步数据录制
+## 8. 底层通信质量统计
+
+```cpp
+CommunicationStats stats = client.get_communication_stats();
+client.reset_communication_stats();
+```
+
+`CommunicationStats` 提供同步 IPC 往返时间、超时次数、推流帧序号丢包、
+推流间隔抖动及最近链路状态，不增加硬件协议字段。
+
+统计分为两级维护：
+
+- 同步 IPC 请求数和超时数由 daemon 聚合并通过 POSIX 共享内存发布，
+  所有连接到同一 daemon 的 SDK 进程读取相同快照。
+- IPC RTT、推流接收帧数、推流丢包和流抖动由各 SDK 客户端进程本地维护。
+
+共享快照使用 `/bodyos_communication_stats`；可通过
+`BODYOS_COMM_SHM_PATH` 环境变量指定其他段名。读取采用 seqlock，
+不会阻塞控制或推流热路径。不等待应答的控制帧不计入 IPC 请求、超时或 RTT。
+
+推流丢包通过 daemon 广播时的独立 `AllSensors.stream_seq` 跳变计算，
+不等同于精确的物理 CAN/SPI/串口链路丢包。
+
+| 字段 | 含义 |
+| :--- | :--- |
+| `ipc_requests` | daemon 共享快照中的同步 IPC 请求数，不包含不等待应答的控制帧。 |
+| `ipc_timeouts` | daemon 共享快照中的同步 IPC 超时、关闭或读写失败次数。 |
+| `ipc_rtt_avg_us` / `ipc_rtt_p95_us` | 同步 IPC 往返平均值/P95，单位微秒。 |
+| `ipc_rtt_jitter_us` | IPC 往返时间相对平均值的抖动估计，单位微秒。 |
+| `stream_frames_received` | SDK 接收到的完整流帧数。 |
+| `stream_frames_expected` | 由独立流序号推断的预期流帧数。 |
+| `stream_frames_lost` | `stream_seq` 跳变推断的丢失流帧数。 |
+| `stream_loss_rate` | 流丢包率，`lost / expected`，范围 `[0,1]`。 |
+| `stream_interval_avg_us` | 流帧间隔平均值，单位微秒。 |
+| `stream_interval_jitter_avg_us` | 相邻流帧间隔抖动平均值，单位微秒。 |
+| `stream_interval_jitter_p95_us` | 相邻流帧间隔抖动 P95，单位微秒。 |
+| `link_connected` | 最近一次流快照是否在线。 |
+
+`reset_communication_stats()` 会清零客户端本地的 RTT 与流接收统计，
+并重新建立本地流序号基准。当前 daemon 聚合计数不会由此客户端调用
+原地清零；若需要重置进程共享窗口，应由 daemon 提供独立重置流程。
+
+---
+
+## 9. 异步数据录制
 
 | 接口签名 | 详细说明 |
 | :--- | :--- |

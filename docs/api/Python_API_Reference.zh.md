@@ -13,9 +13,11 @@ from bodyos import BodyClient, WorkMode, CsvRecordConfig
 ## 1. 初始化与生命周期
 
 ```python
-client = BodyClient(sock_path="/run/bodyos/bodyos.sock")
+client = BodyClient(sock_path="/run/bodyos/bodyos.sock",
+                    stream_sock_path="/run/bodyos/bodyos_stream.sock")
 ```
 *   **参数**：`sock_path` 默认为守护进程的本地控制 Socket 路径。
+*   **推流路径**：`stream_sock_path` 可指定推流 Socket，默认值保持不变。
 *   **异常**：如果连接失败，会抛出 `BodyOsError`。
 *   **资源释放**：支持上下文管理器，推荐使用 `with BodyClient() as client:`，或者在使用完毕后调用 `client.close()`，以确保内部的后台推流线程被安全停止。
 
@@ -89,7 +91,7 @@ if sensors and sensors.link_state == 1:
 | :--- | :--- |
 | `update_ble_assist(mode, scene, level, active, auto_recognize, ease_scene_bit_switch, acc_scene_bit_switch, train_scene_bit_switch)` | 增量更新助力参数。例如：`update_ble_assist(level=50)` 仅改变挡位，其他参数保留。`active` 为 `0/1`（运行/暂停），`auto_recognize` 为 `0/1`（关闭/开启）。EASE/ACC 位图范围 `0x000F~0x07FF`（低 4 位固定为 1），TRAIN 位图范围 `0x03~0x0F`（低 2 位固定为 1）。 |
 | `update_ble_boost(active: int)` | 增量更新 Boost 模式（0=启动，1=关闭）。 |
-| `update_ble_expert(mode, smooth, base, speed, freq, resp, coeff)` | 增量更新专家模式参数。首次调用会自动静默拉取底层全量参数作为基准。 |
+| `update_ble_expert(mode, smooth, base, speed, freq, resp, coeff)` | 增量更新专家模式参数。`mode` 为 0 或 1；`smooth`、`base`、`speed`、`freq`、`resp` 范围为 -200~200；`coeff` 范围为 -20~20。非法参数在同步或下发前抛出 `BodyOsError`。首次调用会自动静默拉取底层全量参数作为基准。 |
 
 ### 6.2 状态缓存读取（极速）
 | 接口签名 | 详细说明 |
@@ -125,7 +127,51 @@ if sensors and sensors.link_state == 1:
 
 ---
 
-## 8. 异步 CSV 压缩录制
+## 8. 底层通信质量统计
+
+```python
+stats = client.get_communication_stats()
+client.reset_communication_stats()
+```
+
+`CommunicationStats` 提供同步 IPC 往返时间、超时次数、推流帧序号丢包、
+推流间隔抖动及最近链路状态，不增加硬件协议字段。
+
+统计分为两级维护：
+
+- 同步 IPC 请求数和超时数由 daemon 聚合并通过 POSIX 共享内存发布，
+  所有连接到同一 daemon 的 SDK 进程读取相同快照。
+- IPC RTT、推流接收帧数、推流丢包和流抖动由各 Python 客户端进程本地维护。
+
+共享快照使用 `/bodyos_communication_stats`；可通过
+`BODYOS_COMM_SHM_PATH` 环境变量指定其他段名。读取采用 seqlock，
+不会阻塞控制或推流热路径。不等待应答的控制帧不计入 IPC 请求、超时或 RTT。
+
+推流丢包通过 daemon 广播时的独立 `AllSensors.stream_seq` 跳变计算，
+不等同于精确的物理 CAN/SPI/串口链路丢包。
+
+| 字段 | 含义 |
+| :--- | :--- |
+| `ipc_requests` | daemon 共享快照中的同步 IPC 请求数，不包含不等待应答的控制帧。 |
+| `ipc_timeouts` | daemon 共享快照中的同步 IPC 超时、关闭或读写失败次数。 |
+| `ipc_rtt_avg_us` / `ipc_rtt_p95_us` | 同步 IPC 往返平均值/P95，单位微秒。 |
+| `ipc_rtt_jitter_us` | IPC 往返时间抖动估计，单位微秒。 |
+| `stream_frames_received` | SDK 接收到的完整流帧数。 |
+| `stream_frames_expected` | 独立流序号推断的预期流帧数。 |
+| `stream_frames_lost` | 独立流序号跳变推断的丢失流帧数。 |
+| `stream_loss_rate` | 流丢包率，`lost / expected`，范围 `[0,1]`。 |
+| `stream_interval_avg_us` | 流帧间隔平均值，单位微秒。 |
+| `stream_interval_jitter_avg_us` | 相邻流帧间隔抖动平均值，单位微秒。 |
+| `stream_interval_jitter_p95_us` | 相邻流帧间隔抖动 P95，单位微秒。 |
+| `link_connected` | 最近一次流快照是否在线。 |
+
+`reset_communication_stats()` 会清零客户端本地的 RTT 与流接收统计，
+并重新建立本地流序号基准。当前 daemon 聚合计数不会由此客户端调用
+原地清零；若需要重置进程共享窗口，应由 daemon 提供独立重置流程。
+
+---
+
+## 9. 异步 CSV 压缩录制
 
 Python 端内置了异步双缓冲队列，录制操作绝不会阻塞主控循环。
 

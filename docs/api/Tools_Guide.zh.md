@@ -1,0 +1,99 @@
+# BodyOS 小工具使用指南
+
+本文档介绍常用的系统网络和硬件监控工具。
+
+## Wi-Fi 模式切换
+
+脚本：`switch-wifi-mode.sh`
+
+用于在 CM5 的热点模式和无线网络客户端模式之间切换。
+
+切换到热点模式：
+
+```bash
+sudo switch-wifi-mode.sh ap
+```
+
+连接指定无线网络：
+
+```bash
+sudo switch-wifi-mode.sh sta "SSID" "PASSWORD"
+```
+
+复用已保存的无线网络配置：
+
+```bash
+sudo switch-wifi-mode.sh sta
+# 或
+sudo switch-wifi-mode.sh connect
+```
+
+首次切换到 STA 模式且没有已保存配置时，脚本会交互提示输入 SSID 和密码：
+
+```bash
+sudo switch-wifi-mode.sh sta
+```
+
+也可直接在命令行中创建：
+
+```bash
+sudo switch-wifi-mode.sh sta "SSID" "PASSWORD"
+```
+
+查看当前连接状态：
+
+```bash
+switch-wifi-mode.sh status
+```
+
+清除已保存的 STA 网络名称和密码：
+
+```bash
+sudo switch-wifi-mode.sh clear-sta
+```
+
+清除后，若当前处于 STA 模式且热点配置可用，会切回热点模式。
+
+常用说明：
+
+- 配置热点时使用 `CM5-Hotspot`。
+- 客户端模式会保存为 `CM5-STA`。
+- `sta "SSID"` 会复用已保存的密码；密码不匹配时请重新传入新密码。
+- `sta "SSID" ""` 可配置开放无线网络。
+- 日志保存在 `/tmp/switch-wifi-mode.log`。
+- 网络切换需要 `sudo` 权限，并依赖 NetworkManager 和 `nmcli`。
+
+## 健康监控
+
+程序：`body_health_monitor`
+
+用于查看机器人硬件状态、BLE 报警和通信质量。
+
+打印一次快照并退出：
+
+```bash
+body_health_monitor
+```
+
+持续监控指定秒数：
+
+```bash
+body_health_monitor -t 10
+```
+
+查看帮助：
+
+```bash
+body_health_monitor --help
+```
+
+监控面板包含：
+
+- 电机状态及故障
+- BLE 报警状态
+- BMS 温度、气压等系统信息
+- IPC 请求、超时和往返延迟
+- 推流丢包率、帧间隔及抖动
+- 链路连接状态
+
+持续监控模式支持掉线提示、自动恢复提示以及 `Ctrl+C` 退出。
