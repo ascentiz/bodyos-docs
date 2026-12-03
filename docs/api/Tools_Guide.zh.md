@@ -46,13 +46,19 @@ sudo switch-wifi-mode.sh sta "SSID" "PASSWORD"
 switch-wifi-mode.sh status
 ```
 
+查看完整帮助：
+
+```bash
+switch-wifi-mode.sh --help
+```
+
 清除已保存的 STA 网络名称和密码：
 
 ```bash
 sudo switch-wifi-mode.sh clear-sta
 ```
 
-清除后，若当前处于 STA 模式且热点配置可用，会切回热点模式。
+清除后会确保热点配置可用并切回热点模式，同时保持热点配置在重启后可自连。
 
 常用说明：
 

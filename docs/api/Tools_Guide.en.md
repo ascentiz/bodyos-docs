@@ -46,13 +46,19 @@ Check the current status:
 switch-wifi-mode.sh status
 ```
 
+Show complete help:
+
+```bash
+switch-wifi-mode.sh --help
+```
+
 Clear the saved STA SSID and password:
 
 ```bash
 sudo switch-wifi-mode.sh clear-sta
 ```
 
-After clearing, if the device is currently in STA mode and the hotspot profile is available, it switches back to hotspot mode.
+After clearing, the script ensures the hotspot profile is available and switches to it, with autoconnect enabled for the next reboot.
 
 Notes:
 
