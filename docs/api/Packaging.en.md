@@ -63,7 +63,7 @@ DHCP and falling back to static. For duplicate names, set `DHCP_CONNECTION_UUID`
 `bodyos-smart-network.service` (which may briefly disconnect `eth0`). Logs: `/tmp/smart-network.log`.
 
 The installation script does not overwrite an existing installation or residual services. For an existing deployment,
-use the upgrade script; to reinstall, uninstall it first (which preserves the configuration and service user by default),
+use the upgrade script; to reinstall, uninstall it first (which removes the configuration and preserves the service user by default),
 then run the installer.
 The upgrade script currently supports upgrades only for the default deployment path; use the uninstall command below
 for custom paths.
@@ -85,9 +85,9 @@ sudo ./bodyos_sdk_upgrade.sh --list                 # List installed versions
 ```
 
 ## Uninstall
-By default, `/etc/bodyos/` and the `bodyos` user are preserved. Logs are deleted by default; use
-`--keep-logs` to preserve them.
-The profile UUID configuration in `/etc/default/bodyos-smart-network` is also preserved.
+By default, `/etc/bodyos/` is removed and the `bodyos` user is preserved. Logs are deleted by default; use
+`--keep-logs` to preserve them and `--keep-config` to preserve the configuration.
+The profile UUID configuration in `/etc/default/bodyos-smart-network` is not removed.
 
 ```bash
 # Complete uninstall (requires interactive confirmation)
@@ -102,8 +102,11 @@ sudo ./bodyos_sdk_upgrade.sh --uninstall --version v2.0.0
 # Preview changes without applying them (safe)
 sudo ./bodyos_sdk_upgrade.sh --uninstall --dry-run
 
-# Explicitly remove configuration and the user (the user is removed only when no processes are running)
-sudo ./bodyos_sdk_upgrade.sh --uninstall --purge-config --purge-user
+# Uninstall but keep the configuration
+sudo ./bodyos_sdk_upgrade.sh --uninstall --keep-config
+
+# Also remove the bodyos user (removed only when no processes are running)
+sudo ./bodyos_sdk_upgrade.sh --uninstall --purge-user
 
 # Uninstall a custom-root installation (--root must precede the subcommand)
 sudo ./bodyos_sdk_upgrade.sh --root /usr/local/bodyos --uninstall
