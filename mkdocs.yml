@@ -118,7 +118,7 @@ nav:
       - "Hardware: B-core Pi 1": product/b-core-pi-1.md
   - Installation:
       - SDK Download & Installation: installation/index.md
-      - SDK Deployment Guide: api/PACKAGING.md
+      - SDK Deployment Guide: api/Packaging.md
   - BodyOS SDK:
       - SDK Developer Guide: api/README.md
       - API Reference:

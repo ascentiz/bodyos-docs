@@ -2,12 +2,12 @@
 
 [← Back to the BodyOS SDK Developer Guide](./README.en.md)
 
-This guide explains the five official demos under `bin/` (C++) and `python/`, helping you quickly understand BodyOS SDK best practices and safety mechanisms.
+This guide explains the five official demos under `bin/` (C++) and `python/examples/`, helping you quickly understand BodyOS SDK best practices and safety mechanisms.
 
 > **📌 General notes**:
 >
-> - Compiled C++ examples are output to the `bin/` directory.
-> - All Python examples depend on the `bodyos` package under `python/bodyos`. Run them from the `python` directory or add the package to `PYTHONPATH`.
+> - Compiled C++ examples are output to the `bin/` directory of the SDK package (installed at `/opt/bodyos/current/bin/`).
+> - Python example sources are installed at `/opt/bodyos/current/share/bodyos/python/examples/`. The `bodyos` package is deployed to `site-packages` by the SDK installer, so `from bodyos import ...` works directly.
 > - Before running any control demo, such as assist or motor control, make sure the underlying physical hardware—including the CM5, CAN bus, and control board—is powered on and communicating normally.
 
 ---
@@ -20,10 +20,10 @@ This guide explains the five official demos under `bin/` (C++) and `python/`, he
 
 ```bash
 # C++ version
-./bin/sensor_read_record -t 10 -i 100
+/opt/bodyos/current/bin/sensor_read_record -t 10 -i 100
 
 # Python version
-python3 sensor_read_record.py -t 10 -i 100
+python3 /opt/bodyos/current/share/bodyos/python/examples/sensor_read_record.py -t 10 -i 100
 ```
 
 - `-t 10`: Exit automatically after 10 seconds.
@@ -38,7 +38,7 @@ python3 sensor_read_record.py -t 10 -i 100
 
 ---
 
-## 2. `body_assist_control` (BLE Assist-Mode Control)
+## 2. `body_assist_control` (Assist-Mode Control)
 
 **Purpose**: Controls the BLE controller's assist mode (EASE / ACC / TRAIN), movement scenario, and assist level. This is one of the most frequently used interaction features.
 
@@ -46,10 +46,10 @@ python3 sensor_read_record.py -t 10 -i 100
 
 ```bash
 # C++ version: switch to EASE mode, scenario 2, assist level 50%
-./bin/body_assist_control -m 0 -s 2 -l 50
+/opt/bodyos/current/bin/body_assist_control -m 0 -s 2 -l 50
 
 # Python version
-python3 body_assist_control.py -m 0 -s 2 -l 50
+python3 /opt/bodyos/current/share/bodyos/python/examples/body_assist_control.py -m 0 -s 2 -l 50
 ```
 
 - `-m` (`mode`): `0` = EASE, `1` = ACC, `2` = TRAIN
@@ -78,10 +78,10 @@ python3 body_assist_control.py -m 0 -s 2 -l 50
 
 ```bash
 # C++ version
-./bin/body_expert_control --smooth 50 --base 10
+/opt/bodyos/current/bin/body_expert_control --smooth 50 --base 10
 
 # Python version
-python3 body_expert_control.py --smooth 50 --base 10
+python3 /opt/bodyos/current/share/bodyos/python/examples/body_expert_control.py --smooth 50 --base 10
 ```
 
 - `-r` (`read`): Read and print the complete expert-parameter set from the cache.
@@ -102,10 +102,10 @@ python3 body_expert_control.py --smooth 50 --base 10
 
 ```bash
 # C++ version: start executing Boost
-./bin/body_boost_control -m 0
+/opt/bodyos/current/bin/body_boost_control -m 0
 
 # Python version
-python3 body_boost_control.py -m 0
+python3 /opt/bodyos/current/share/bodyos/python/examples/body_boost_control.py -m 0
 ```
 
 - `-m` (`mode`): `boost_mode` value; `0` = start executing Boost, `1`.
@@ -127,10 +127,10 @@ python3 body_boost_control.py -m 0
 
 ```bash
 # C++ version: torque mode, all four motors, 1.0 Nm output
-./bin/direct_motor_control -m 0 -n 0x0F -v 1.0
+/opt/bodyos/current/bin/direct_motor_control -m 0 -n 0x0F -v 1.0
 
 # Python version
-python3 direct_motor_control.py -m 0 -n 0x0F -v 1.0
+python3 /opt/bodyos/current/share/bodyos/python/examples/direct_motor_control.py -m 0 -n 0x0F -v 1.0
 ```
 
 - `-m`: `0` = torque, `1` = velocity, `2` = position.

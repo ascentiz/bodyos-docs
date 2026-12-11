@@ -29,8 +29,8 @@ sudo ./check_bodyos_dependencies.sh
 脚本会检查以下内容，并只列出缺失项：
 
 - `python3`、`systemd`、`udev`、`tar`、`stty`、动态链接缓存
-- Debian 包：`python3`、`zlib1g`、`libgpiod3`、`libsystemd0`、`bluez`、`systemd`、`udev`、`tar`、`coreutils`
-- 运行库：`libgpiod.so*`、`libsystemd.so*`、`libz.so*`
+- Debian 包：`python3`、`zlib1g`、`libgpiod3`、`libsystemd0`、`libyaml-0-2`、`bluez`、`systemd`、`udev`、`tar`、`coreutils`
+- 运行库：`libgpiod.so*`、`libsystemd.so*`、`libyaml-0.so*`、`libz.so*`
 - 用户和组：`bodyos`、`dialout`、`spi`、`gpio`
 - `/dev/ttyAMA*` 串口设备和蓝牙子系统
 
@@ -48,6 +48,19 @@ sudo ./bodyos_sdk_install.sh
 ```bash
 sudo ./bodyos_sdk_install.sh --root /usr/local/bodyos
 ```
+
+`/etc/bodyos/daemon.conf` 的 `BODYOS_HW_VERSION` 选择 SDK 中
+`current/systemd/hardware/` 下的 YAML 文件，默认为 `hw-2026-11-13.yaml`；
+评估板可改为 `hw-evalulation.yaml`。修改后重启 `bodyos-daemon`。
+这些硬件配置随 SDK 版本更新和回滚；如需修改请维护相应 SDK 配置文件。
+
+首次安装会启用有线网络服务（`--no-systemd` 除外），不会部署 netplan 配置。
+可用 `--dry-run` 预览。升级时需指定 `--update-network-service` 才会更新网络服务。
+
+服务使用已有的 `eth0-dhcp` 和 `eth0-static`（`192.168.10.1/24`），
+优先 DHCP，失败时切换静态地址。同名连接需在 `/etc/default/bodyos-smart-network`
+中设置 `DHCP_CONNECTION_UUID` 或 `STATIC_CONNECTION_UUID`，然后重启
+`bodyos-smart-network.service`（可能短暂断网）。日志位于 `/tmp/smart-network.log`。
 
 安装脚本不会覆盖已有安装或残留服务。已有部署请使用升级脚本；需要重装时，
 先卸载（默认保留配置和用户），再执行安装。
@@ -72,6 +85,7 @@ sudo ./bodyos_sdk_upgrade.sh --list                 # 查看已安装
 ## 卸载
 默认保留 `/etc/bodyos/` 用户配置及 `bodyos` 用户；日志默认删除，可用
 `--keep-logs` 保留。
+`/etc/default/bodyos-smart-network` 中的连接 UUID 配置也会保留。
 
 ```bash
 # 完全卸载（交互确认）

@@ -21,7 +21,7 @@ BodyOS 基于 **“守护进程 + 客户端双 Socket”** 架构，彻底解决
 ## 🚀 快速开始
 
 ### 1. SDK一键布署
-* 参考 📘 **[BodyOS SDK 部署指南](./PACKAGING.md)**
+* 参考 📘 **[BodyOS SDK 部署指南](./Packaging.md)**
 * **程序启动：** bodyos-daemon通过bodyos-daemon.service自动拉起，
  `journalctrl -u bodyos-daemon.service -f`实时查看日志输出，
 运行日志默认保存在 `/var/log/bodyos/bodyos.log`，支持自动轮转与 Gzip 压缩。
@@ -45,7 +45,7 @@ int main() {
 ```
 
 ### 3. Python 项目集成
-将 `python/bodyos` 放入你的项目路径中，或直接 `pip install .`
+将 `python/bodyos` 放入你的项目路径中
 ```python
 from bodyos import BodyClient, WorkMode
 

@@ -30,8 +30,8 @@ If all runtime dependencies and permissions are available, the script prints:
 The script reports only missing items and checks:
 
 - `python3`, `systemd`, `udev`, `tar`, `stty`, and the dynamic linker cache
-- Debian packages: `python3`, `zlib1g`, `libgpiod3`, `libsystemd0`, `bluez`, `systemd`, `udev`, `tar`, and `coreutils`
-- Runtime libraries: `libgpiod.so*`, `libsystemd.so*`, and `libz.so*`
+- Debian packages: `python3`, `zlib1g`, `libgpiod3`, `libsystemd0`, `libyaml-0-2`, `bluez`, `systemd`, `udev`, `tar`, and `coreutils`
+- Runtime libraries: `libgpiod.so*`, `libsystemd.so*`, `libyaml-0.so*`, and `libz.so*`
 - The `bodyos`, `dialout`, `spi`, and `gpio` user/groups
 - `/dev/ttyAMA*` serial devices and the Bluetooth subsystem
 
@@ -47,6 +47,20 @@ To use a custom deployment path:
 ```bash
 sudo ./bodyos_sdk_install.sh --root /usr/local/bodyos
 ```
+
+`BODYOS_HW_VERSION` in `/etc/bodyos/daemon.conf` selects a YAML file under the SDK's
+`current/systemd/hardware/`. The default is `hw-2026-11-13.yaml`; use
+`hw-evalulation.yaml` for the evaluation board. Restart `bodyos-daemon` after changing it.
+Hardware profiles follow SDK upgrades and rollbacks; maintain any changes in the SDK profile.
+
+First-time installation enables the wired network service unless `--no-systemd` is used; it does not
+deploy netplan configuration. Use `--dry-run` to preview. Upgrades update the network service only
+with `--update-network-service`.
+
+The service uses existing `eth0-dhcp` and `eth0-static` (`192.168.10.1/24`) profiles, preferring
+DHCP and falling back to static. For duplicate names, set `DHCP_CONNECTION_UUID` or
+`STATIC_CONNECTION_UUID` in `/etc/default/bodyos-smart-network`, then restart
+`bodyos-smart-network.service` (which may briefly disconnect `eth0`). Logs: `/tmp/smart-network.log`.
 
 The installation script does not overwrite an existing installation or residual services. For an existing deployment,
 use the upgrade script; to reinstall, uninstall it first (which preserves the configuration and service user by default),
@@ -73,6 +87,7 @@ sudo ./bodyos_sdk_upgrade.sh --list                 # List installed versions
 ## Uninstall
 By default, `/etc/bodyos/` and the `bodyos` user are preserved. Logs are deleted by default; use
 `--keep-logs` to preserve them.
+The profile UUID configuration in `/etc/default/bodyos-smart-network` is also preserved.
 
 ```bash
 # Complete uninstall (requires interactive confirmation)

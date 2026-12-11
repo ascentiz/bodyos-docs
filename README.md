@@ -10,7 +10,7 @@ SDK 接口、示例与部署以开发团队提供的五份中文 Markdown 文档
 - `docs/api/C++_API_Reference.zh.md`：C++ API
 - `docs/api/Python_API_Reference.zh.md`：Python API
 - `docs/api/Examples_Guide.zh.md`：官方示例
-- `docs/api/PACKAGING.zh.md`：SDK 部署、升级、回滚与卸载
+- `docs/api/Packaging.zh.md`：SDK 部署、升级、回滚与卸载
 
 产品组成与开发边界依据当前确认的信息维护在：
 

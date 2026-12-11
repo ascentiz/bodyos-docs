@@ -55,7 +55,7 @@ Exoskeleton Unit（内部硬件与驱动封装）
 | `docs/api/Python_API_Reference.zh.md` | Python API 参考 |
 | `docs/api/integration-libraries.zh.md` | 第三方传感器与外部设备集成库规划 |
 | `docs/api/Examples_Guide.zh.md` | C++/Python 官方示例 |
-| `docs/api/PACKAGING.zh.md` | SDK 部署、升级、回滚、卸载与常见问题 |
+| `docs/api/Packaging.zh.md` | SDK 部署、升级、回滚、卸载与常见问题 |
 
 ### 5.2 产品框架页
 

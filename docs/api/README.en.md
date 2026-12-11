@@ -24,7 +24,7 @@ BodyOS uses a **daemon + dual client socket** architecture to eliminate resource
 ## 🚀 Quick Start
 
 ### 1. One-Click SDK Deployment
-- Refer to the 📘 **[BodyOS SDK Deployment Guide](./PACKAGING.md)**.
+- Refer to the 📘 **[BodyOS SDK Deployment Guide](./Packaging.md)**.
 
 - **Program Startup:** `bodyos-daemon` is automatically started by `bodyos-daemon.service`. Use `journalctrl -u bodyos-daemon.service -f` to view log output in real time. Runtime logs are saved by default to `/var/log/bodyos/bodyos.log`, with automatic rotation and Gzip compression supported.
 

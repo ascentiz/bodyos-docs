@@ -22,8 +22,7 @@
 /opt/bodyos/current/bin/sensor_read_record -t 10 -i 100
 
 # Python 版本
-cd /opt/bodyos/current/share/bodyos/python/examples
-python3 sensor_read_record.py -t 10 -i 100
+python3 /opt/bodyos/current/share/bodyos/python/examples/sensor_read_record.py -t 10 -i 100
 ```
 *   `-t 10`: 运行 10 秒后自动退出。
 *   `-i 100`: 录制间隔为 100ms（内部利用 `seq` 去重，避免重复写相同帧）。
@@ -36,7 +35,7 @@ python3 sensor_read_record.py -t 10 -i 100
 
 ---
 
-## 2. `body_assist_control` (BLE 助力模式控制)
+## 2. `body_assist_control` (助力模式控制)
 
 **功能**：控制 BLE 控制盒的助力模式（EASE / ACC / TRAIN）、运动场景与助力挡位。这是用户交互最常用的功能之一。
 
@@ -46,7 +45,7 @@ python3 sensor_read_record.py -t 10 -i 100
 /opt/bodyos/current/bin/body_assist_control -m 0 -s 2 -l 50
 
 # Python
-python3 body_assist_control.py -m 0 -s 2 -l 50
+python3 /opt/bodyos/current/share/bodyos/python/examples/body_assist_control.py -m 0 -s 2 -l 50
 ```
 *   `-m` (mode): 0=EASE, 1=ACC, 2=TRAIN
 *   `-s` (scene): 运动场景序号（不同模式有不同范围限制）
@@ -75,7 +74,7 @@ python3 body_assist_control.py -m 0 -s 2 -l 50
 /opt/bodyos/current/bin/body_expert_control --smooth 50 --base 10
 
 # Python
-python3 body_expert_control.py --smooth 50 --base 10
+python3 /opt/bodyos/current/share/bodyos/python/examples/body_expert_control.py --smooth 50 --base 10
 ```
 *   `-r` (read): 从本地缓存读取全量专家参数并打印。
 *   `--mode`, `--smooth`, `--base`, `--speed`, `--freq`, `--resp`, `--coeff`: 分别修改不同的物理参数。
@@ -96,7 +95,7 @@ python3 body_expert_control.py --smooth 50 --base 10
 /opt/bodyos/current/bin/body_boost_control -m 0
 
 # Python
-python3 body_boost_control.py -m 0
+python3 /opt/bodyos/current/share/bodyos/python/examples/body_boost_control.py -m 0
 ```
 *   `-m` (mode): `boost_mode` 取值，0=开始执行 Boost，1。
 *   `-r` (read): 仅从本地缓存读取当前 Boost 状态并退出。
@@ -118,7 +117,7 @@ python3 body_boost_control.py -m 0
 /opt/bodyos/current/bin/direct_motor_control -m 0 -n 0x0F -v 1.0
 
 # Python
-python3 direct_motor_control.py -m 0 -n 0x0F -v 1.0
+python3 /opt/bodyos/current/share/bodyos/python/examples/direct_motor_control.py -m 0 -n 0x0F -v 1.0
 ```
 *   `-m`: 0=力矩，1=速度，2=位置
 *   `-n`: 节点掩码 (15 或 0x0F 代表全部四个电机)
