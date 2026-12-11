@@ -18,13 +18,13 @@ BodyOS uses a **daemon + dual client socket** architecture to eliminate resource
 - **Safe mode switching**: Provides three mutually exclusive modes—data collection only, AZ closed-loop control, and direct user control—to prevent conflicting control ownership.
 - **Fast cached reads**: `latest_sensors()` returns an in-memory snapshot in microseconds, making it suitable for a 1000 Hz main control loop.
 - **Physical-button integration**: Supports external GPIO buttons for physical mode and level switching in an independent thread that is not blocked by CAN bus timeouts.
-- **High-performance asynchronous recording**: Includes an asynchronous Gzip-compressed CSV recorder that does not drop frames or stall the main loop.
+- **Asynchronous recording**: Includes a Gzip CSV recorder with a background thread and a bounded queue; data may be dropped when the queue is full.
 - **Hardware-failure fallback**: If the underlying hardware does not respond, the daemon retries automatically (three times by default, with an 800 ms timeout per attempt) and eventually returns a safe default such as `0` to the application, preventing an upper-layer crash.
 
 ## 🚀 Quick Start
 
 ### 1. One-Click SDK Deployment
-- Refer to the 📘 **[BodyOS SDK Deployment Guide](./Packaging.md)**.
+- Refer to the 📘 **[BodyOS SDK Deployment Guide](./Packaging.en.md)**.
 
 - **Program Startup:** `bodyos-daemon` is automatically started by `bodyos-daemon.service`. Use `journalctrl -u bodyos-daemon.service -f` to view log output in real time. Runtime logs are saved by default to `/var/log/bodyos/bodyos.log`, with automatic rotation and Gzip compression supported.
 
@@ -34,7 +34,7 @@ Configure and link the package in `CMakeLists.txt`:
 
 ```cmake
 find_package(bodyos REQUIRED)
-target_link_libraries(your_app PRIVATE bodyos::app)
+target_link_libraries(your_app PRIVATE bodyos::bodyos_app)
 ```
 
 ```cpp
@@ -67,10 +67,10 @@ if sensors:
 
 The core API descriptions and example code are split into the following documents:
 
-- 📘 **[Complete C++ API Reference (`client.hpp`)](./C++_API_Reference.md)**
+- 📘 **[Complete C++ API Reference (`BodyClient` and public headers)](./C++_API_Reference.md)**
     - Covers work modes, high-frequency motor control (torque/velocity/position), configuration read/write operations, BLE parameter updates, and other low-level interfaces.
-- 📗 **[Complete Python API Reference (`client.py`)](./Python_API_Reference.md)**
-    - Covers high-level incremental interfaces with automatic state merging, asynchronous recording, automatic reconnection, and memory-aligned parsing.
+- 📗 **[Complete Python API Reference](./Python_API_Reference.md)**
+    - Covers incremental interfaces, asynchronous recording, stream recovery, public data types, and memory-aligned parsing.
 - 🚀 **[Official Example Guide](./Examples_Guide.md)**
     - Provides detailed explanations and safety mechanisms for four core demos, including C++ and Python versions of `sensor_read_record` and `body_assist_control`.
 
@@ -90,7 +90,7 @@ A: This issue has been fixed. The client `request()` function now filters stale 
 
 **Q: Why was the data not compressed into `.csv.gz`?**
 
-A: The recorder starts a background Gzip thread after `stop_record()` is called. If the program exits too quickly, that thread may not finish. Add `sleep(500ms)` after `stop_record()` to allow compression to complete, or set `KillMode=process` in the daemon's systemd configuration so child threads have time to finish.
+A: The Python recorder writes `.csv.gz` directly; the C++ recorder writes `.csv` first and compresses it in a background thread. Check the output directory, write permissions, and program logs, and call `stop_record()` before exiting. Python waits at most 2 seconds for its worker, so queued data is not guaranteed to be fully written after a timeout.
 
 **Q: What happens if the underlying CAN hardware becomes completely unresponsive?**
 

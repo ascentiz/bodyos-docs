@@ -1,13 +1,15 @@
-# C++ API Reference (`client.hpp`)
+# C++ API Reference
 
 [← 返回 BodyOS SDK 开发者手册](./README.zh.md)
 
-本模块提供与 `bodyos-daemon` 通信的 C++ 客户端接口。适用于需要极高性能的实时控制场景。
+本模块提供与 `bodyos-daemon` 通信的 C++ 客户端接口（`BodyClient`，声明在 `client.hpp`）。适用于需要极高性能的实时控制场景。接口用到的数据类型、枚举、错误码、报警解析等其他公开头文件见[第 10 节](#10-公开头文件总览)。
 
 ```cpp
 #include <bodyos/app/client.hpp>
 #include <bodyos/ipc/ipc_protocol.hpp>
 ```
+
+`client.hpp` 已包含 `csv_recorder.hpp`、`ibody.hpp` 和 `az_driver_config.hpp`，其中又包含 `types.hpp`。只有用到第 10 节其他头文件的内容时，才需要额外包含它们。
 
 ---
 
@@ -99,7 +101,7 @@ SDK 提供了两套接口：**增量接口**（推荐）与**全量结构体接�
 | 接口签名 | 详细说明 |
 | :--- | :--- |
 | `std::optional<BleAsistSetReqAck> ble_set_assist(const BleAsistSetReqAck& req)` | 全量下发助力参数，会阻塞等待硬件回 ACK 结构体。 |
-| `std::optional<BleBootModeReqAck> ble_set_boost(const BleBootModeReqAck& req)` | 全量下发Boost参数，会阻塞等待硬件回 ACK 结构体。 |
+| `std::optional<BleBoostModeReqAck> ble_set_boost(const BleBoostModeReqAck& req)` | 全量下发Boost参数，会阻塞等待硬件回 ACK 结构体。 |
 | `std::optional<BleExpertModeReqAck> ble_set_expert(const BleExpertModeReqAck& req)` | 全量下发专家模式参数，会阻塞等待硬件回 ACK 结构体。 |
 
 ### 全量拉取
@@ -182,3 +184,56 @@ client.reset_communication_stats();
 | `void stop_record()` | 停止录制，通知后台线程将队列数据安全落盘。 |
 
 > **💡 提示**：`CsvRecorder` 在写入单文件达到 `max_file_size` 或调用 `stop()` 时，会自动在后台将 `.csv` 转码为 `.csv.gz` 压缩文件，大幅节省设备存储空间。
+
+---
+
+## 10. 公开头文件总览
+
+所有头文件安装在 `<prefix>/include/bodyos/` 下，链接 `bodyos::bodyos_app`（见[开发者手册](./README.zh.md)）后即可直接包含。SDK 只提供下面这些公开头文件。
+
+### 10.1 应用层
+
+| 头文件 | 主要内容 | 使用场景 |
+| :--- | :--- | :--- |
+| `bodyos/app/client.hpp` | `BodyClient`：`bodyos-daemon` 的 IPC 客户端 | 必用，主要入口 |
+| `bodyos/app/ibody.hpp` | `IBody`：直连与 IPC 两种模式共用的抽象接口 | 希望代码不依赖具体实现时 |
+| `bodyos/app/csv_recorder.hpp` | `CsvRecordConfig`（文件前缀、目录、大小滚动、文件数、时长限制）和 `CsvRecorder` | 配置 `start_record()`（第 9 节） |
+
+### 10.2 数据类型与常量
+
+| 头文件 | 主要内容 | 使用场景 |
+| :--- | :--- | :--- |
+| `bodyos/common/types.hpp` | 传感器结构体 `AllSensors`、`SensorData`、`MotorStatus`、`ImuData`、`ImuQuaData`、`BaroStatus`、`BmsStatus`、`LegStatus`；BLE 结构体 `BleHeartStatus`、`BleAsistSetReqAck`、`BleBoostModeReqAck`、`BleExpertModeReqAck`、`BleExpertModeParamGetAck`；`WorkMode` 与 `work_mode_to_string()`；`CommunicationStats`；`LINK_TIMEOUT_MS` | 读取传感器数据、设置工作模式、BLE 控制 |
+| `bodyos/az/az_driver_config.hpp` | `DriverControlMode`、`DriverConfigIndex`、`get_config_map()`，以及节点掩码 `NODE_HIP_LEFT`、`NODE_HIP_RIGHT`、`NODE_KNEE_LEFT`、`NODE_KNEE_RIGHT`、`NODE_ALL` | 驱动器配置读写（第 5 节）和 `node_mask` 参数 |
+| `bodyos/common/errors.hpp` | `ErrorCode` 和异常 `BodyOsError`（`code()` 返回错误码） | 捕获接口抛出的异常 |
+| `bodyos/common/alarms.hpp` | `bodyos::alarms` 中的报警位（如 `LEFT_HIP_CAN_COMMUNICATION_ERROR`）、`CRITICAL_MASK`、`to_string()`、`has_critical_alarm()` | 自行解析 `get_ble_alarms()` 或 `BleHeartStatus::alarm0` |
+| `bodyos/common/motor_status.hpp` | `MOTOR_STATUS_*` 位掩码、`motor_status_to_string()`、`has_motor_fatal_error()` | 自行解析 `MotorStatus::status` 或 `get_motor_status()` |
+
+### 10.3 工具与底层接口
+
+| 头文件 | 主要内容 | 使用场景 |
+| :--- | :--- | :--- |
+| `bodyos/common/logger.hpp` | `Logger`、`LogConfig`、`LogLevel`、`BODYOS_LOG_*` 宏（异步日志、文件滚动） | 应用日志，且不能阻塞控制循环 |
+| `bodyos/ipc/ipc_protocol.hpp` | `DEFAULT_SOCK_PATH`、`STREAM_SOCK_PATH`、`MsgType` 和帧头 | 构造函数需要 socket 路径；只有自行实现 IPC 客户端时才需要消息定义 |
+| `bodyos/common/communication_shm.hpp` | `SharedCommunicationStats` 的共享内存读取（`Reader`、`SegmentReader`） | 在其他进程中直接读取 daemon 通信统计（第 8 节） |
+
+示例：错误处理与报警解析。
+
+```cpp
+#include <bodyos/app/client.hpp>
+#include <bodyos/common/alarms.hpp>
+#include <bodyos/common/errors.hpp>
+
+try {
+    bodyos::BodyClient client(bodyos::ipc::DEFAULT_SOCK_PATH);
+    client.request_work_mode(bodyos::WorkMode::USER_CONTROL);
+    if (auto s = client.latest_sensors()) {
+        uint32_t alarm = s->data.ble_heart.alarm0;
+        if (bodyos::alarms::has_critical_alarm(alarm)) {
+            // 执行急停逻辑
+        }
+    }
+} catch (const bodyos::BodyOsError& e) {
+    // e.code() 为 bodyos::ErrorCode
+}
+```

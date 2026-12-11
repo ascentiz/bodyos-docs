@@ -15,13 +15,13 @@ BodyOS 基于 **“守护进程 + 客户端双 Socket”** 架构，彻底解决
 *   **安全模式切换**：提供“只读采集”、“AZ闭环控制”、“用户直控”三种模式，互斥访问，防止飞车。
 *   **极速缓存读取**：`latest_sensors()` 直接从内存获取快照，微秒级返回，完美契合 1000Hz 主控循环。
 *   **物理按键联动**：支持外接 GPIO 按键，实现模式与档位的物理切换（独立线程，不被 CAN 总线超时阻塞）。
-*   **高性能异步录制**：内置基于 Gzip 异步压缩的 CSV 录制器，零丢帧、不卡顿主循环。
+*   **异步录制**：内置 Gzip CSV 录制器，使用后台线程和有界队列；队列满时数据可能丢失。
 *   **硬件异常兜底**：底层硬件无响应时，daemon 自动重试（默认 3 次，每次 800ms），最终向应用层返回安全默认值（如 `0`），防止上层业务崩溃。
 
 ## 🚀 快速开始
 
 ### 1. SDK一键布署
-* 参考 📘 **[BodyOS SDK 部署指南](./Packaging.md)**
+* 参考 📘 **[BodyOS SDK 部署指南](./Packaging.zh.md)**
 * **程序启动：** bodyos-daemon通过bodyos-daemon.service自动拉起，
  `journalctrl -u bodyos-daemon.service -f`实时查看日志输出，
 运行日志默认保存在 `/var/log/bodyos/bodyos.log`，支持自动轮转与 Gzip 压缩。
@@ -30,7 +30,7 @@ BodyOS 基于 **“守护进程 + 客户端双 Socket”** 架构，彻底解决
 在 `CMakeLists.txt` 中配置并引入：
 ```cmake
 find_package(bodyos REQUIRED)
-target_link_libraries(your_app PRIVATE bodyos::app)
+target_link_libraries(your_app PRIVATE bodyos::bodyos_app)
 ```
 ```cpp
 #include <bodyos/app/client.hpp>
@@ -59,10 +59,10 @@ if sensors:
 ## 📚 详细文档导航
 为了实现更好的阅读体验，核心接口说明与示例代码已拆分至以下独立文档，请点击查阅：
 
-*   📘 **[C++ API 完整参考 (client.hpp)](./C++_API_Reference.md)**
+*   📘 **[C++ API 完整参考（BodyClient 与公开头文件）](./C++_API_Reference.md)**
     *   包含工作模式、电机高频控制（力矩/速度/位置）、配置读写、BLE 参数下发等底层接口。
-*   📗 **[Python API 完整参考 (client.py)](./Python_API_Reference.md)**
-    *   包含高级增量接口（自动合并状态）、异步录制、自动重连与内存对齐解析机制。
+*   📗 **[Python API 完整参考](./Python_API_Reference.md)**
+    *   包含增量接口、异步录制、推流恢复、公开数据类型与内存对齐解析机制。
 *   🚀 **[官方示例代码详解 (Examples)](./Examples_Guide.md)**
     *   包含 C++ 与 Python 双版本的 `sensor_read_record`、`body_assist_control` 等 4 个核心 Demo 的深入解析与安全机制讲解。
 
@@ -78,7 +78,7 @@ A: SDK 内部实现了**全链路异步发送队列**。C++/Python 客户端调�
 A: 这是旧版的问题，现已彻底修复。客户端 `request()` 函数引入了**陈旧包过滤机制**，会自动丢弃 Socket 缓冲区中历史残留的 ACK 包，并带有 3 秒超时保护。退出阶段的停车指令会真实等待 daemon 回应，若底层硬件死机，也会在 3 秒后安全兜底退出，绝不会无限卡死。
 
 **Q: 为什么数据没有压缩成 .csv.gz？**
-A: 录制器在调用 `stop_record()` 后会启动后台 Gzip 线程。如果程序退出太快，后台线程可能来不及跑完。建议在 `stop_record()` 后加上 `sleep(500ms)` 等待压缩完成，或者在 daemon 的 systemd 配置中设置 `KillMode=process` 让子线程有时间收尾。
+A: Python 录制器直接写入 `.csv.gz`；C++ 录制器先写入 `.csv`，再由后台线程压缩。请检查输出目录、写入权限及程序日志，并在退出前调用 `stop_record()`。Python 的停止操作最多等待后台线程 2 秒，超时后不能保证队列全部写完。
 
 **Q: 如果底层 CAN 硬件彻底死机，程序会怎样？**
 A: daemon 底层的 `transact_raw` 默认进行 3 次重试（每次超时 800ms），若依然失败，daemon 会捕获异常并向客户端返回兜底值（例如读取配置失败时返回 `0`）。客户端的同步读操作会在 3 秒超时后退出重试，而高频控制指令则因为有防爆队列保护，会自动丢弃发送失败或积压的旧指令，系统绝不会发生整体卡死。

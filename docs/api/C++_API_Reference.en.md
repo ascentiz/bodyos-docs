@@ -1,13 +1,15 @@
-# C++ API Reference (`client.hpp`)
+# C++ API Reference
 
 [← Back to the BodyOS SDK Developer Guide](./README.en.md)
 
-This module provides the C++ client interface for communicating with `bodyos-daemon`. It is intended for real-time control scenarios that require very high performance.
+This module provides the C++ client interface (`BodyClient`, declared in `client.hpp`) for communicating with `bodyos-daemon`. It is intended for real-time control scenarios that require very high performance. The data types, enums, error codes, alarm helpers, and other public headers that the interface uses are listed in [Section 10](#10-public-header-overview).
 
 ```cpp
 #include <bodyos/app/client.hpp>
 #include <bodyos/ipc/ipc_protocol.hpp>
 ```
+
+`client.hpp` already includes `csv_recorder.hpp`, `ibody.hpp`, and `az_driver_config.hpp`, which in turn pull in `types.hpp`. Include the other headers from Section 10 only when you use their contents.
 
 ---
 
@@ -106,7 +108,7 @@ These low-level pass-through interfaces are not recommended unless you understan
 | Interface | Description |
 | :--- | :--- |
 | `std::optional<BleAsistSetReqAck> ble_set_assist(const BleAsistSetReqAck& req)` | Sends the complete assist-parameter structure and blocks until the hardware returns an ACK structure. |
-| `std::optional<BleBootModeReqAck> ble_set_boost(const BleBootModeReqAck& req)` | Sends the complete Boost-parameter structure and blocks until the hardware returns an ACK structure. |
+| `std::optional<BleBoostModeReqAck> ble_set_boost(const BleBoostModeReqAck& req)` | Sends the complete Boost-parameter structure and blocks until the hardware returns an ACK structure. |
 | `std::optional<BleExpertModeReqAck> ble_set_expert(const BleExpertModeReqAck& req)` | Sends the complete expert-mode structure and blocks until the hardware returns an ACK structure. |
 
 ### Full Read
@@ -196,3 +198,56 @@ to reset a process-shared measurement window.
 | `void stop_record()` | Stops recording and tells the background thread to flush queued data safely to disk. |
 
 > **💡 Tip**: When a single file reaches `max_file_size`, or when `stop()` is called, `CsvRecorder` automatically converts `.csv` to compressed `.csv.gz` in the background, significantly reducing storage use.
+
+---
+
+## 10. Public Header Overview
+
+All headers are installed under `<prefix>/include/bodyos/`. Linking `bodyos::bodyos_app` (see the [Developer Guide](./README.en.md)) puts them on your include path. The SDK provides only the public headers listed below.
+
+### 10.1 Application Layer
+
+| Header | Main contents | When to use |
+| :--- | :--- | :--- |
+| `bodyos/app/client.hpp` | `BodyClient`: IPC client for `bodyos-daemon` | Always; this is the main entry point |
+| `bodyos/app/ibody.hpp` | `IBody`: abstract interface shared by direct and IPC modes | When you want code that does not depend on a concrete implementation |
+| `bodyos/app/csv_recorder.hpp` | `CsvRecordConfig` (file prefix, directory, size rotation, file count, duration limit) and `CsvRecorder` | To configure `start_record()` (Section 9) |
+
+### 10.2 Data Types and Constants
+
+| Header | Main contents | When to use |
+| :--- | :--- | :--- |
+| `bodyos/common/types.hpp` | Sensor structures `AllSensors`, `SensorData`, `MotorStatus`, `ImuData`, `ImuQuaData`, `BaroStatus`, `BmsStatus`, `LegStatus`; BLE structures `BleHeartStatus`, `BleAsistSetReqAck`, `BleBoostModeReqAck`, `BleExpertModeReqAck`, `BleExpertModeParamGetAck`; `WorkMode` and `work_mode_to_string()`; `CommunicationStats`; `LINK_TIMEOUT_MS` | Reading sensor data, setting work mode, BLE control |
+| `bodyos/az/az_driver_config.hpp` | `DriverControlMode`, `DriverConfigIndex`, `get_config_map()`, node masks `NODE_HIP_LEFT`, `NODE_HIP_RIGHT`, `NODE_KNEE_LEFT`, `NODE_KNEE_RIGHT`, `NODE_ALL` | Motor configuration read/write (Section 5) and `node_mask` arguments |
+| `bodyos/common/errors.hpp` | `ErrorCode` and the `BodyOsError` exception (`code()` returns the error code) | Catching exceptions thrown by the interfaces |
+| `bodyos/common/alarms.hpp` | Alarm bits in `bodyos::alarms` (for example `LEFT_HIP_CAN_COMMUNICATION_ERROR`), `CRITICAL_MASK`, `to_string()`, `has_critical_alarm()` | Decoding `get_ble_alarms()` and `BleHeartStatus::alarm0` yourself |
+| `bodyos/common/motor_status.hpp` | `MOTOR_STATUS_*` bit masks, `motor_status_to_string()`, `has_motor_fatal_error()` | Decoding `MotorStatus::status` and `get_motor_status()` yourself |
+
+### 10.3 Utilities and Low-Level Interfaces
+
+| Header | Main contents | When to use |
+| :--- | :--- | :--- |
+| `bodyos/common/logger.hpp` | `Logger`, `LogConfig`, `LogLevel`, `BODYOS_LOG_*` macros (async logging, file rotation) | Application logging that must not block the control loop |
+| `bodyos/ipc/ipc_protocol.hpp` | `DEFAULT_SOCK_PATH`, `STREAM_SOCK_PATH`, `MsgType`, and the frame header | Socket paths for the constructor; the message definitions are needed only if you implement your own IPC client |
+| `bodyos/common/communication_shm.hpp` | Shared-memory reader for `SharedCommunicationStats` (`Reader`, `SegmentReader`) | Reading the daemon's communication statistics directly from another process (Section 8) |
+
+Example: handling errors and decoding alarms.
+
+```cpp
+#include <bodyos/app/client.hpp>
+#include <bodyos/common/alarms.hpp>
+#include <bodyos/common/errors.hpp>
+
+try {
+    bodyos::BodyClient client(bodyos::ipc::DEFAULT_SOCK_PATH);
+    client.request_work_mode(bodyos::WorkMode::USER_CONTROL);
+    if (auto s = client.latest_sensors()) {
+        uint32_t alarm = s->data.ble_heart.alarm0;
+        if (bodyos::alarms::has_critical_alarm(alarm)) {
+            // Execute emergency-stop logic
+        }
+    }
+} catch (const bodyos::BodyOsError& e) {
+    // e.code() is a bodyos::ErrorCode
+}
+```

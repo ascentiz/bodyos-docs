@@ -1,8 +1,8 @@
-# Python API Reference (`client.py`)
+# Python API Reference
 
 [← Back to the BodyOS SDK Developer Guide](./README.en.md)
 
-This module provides a pure-socket client with no third-party dependencies. Internally, it uses `ctypes` to match the underlying C++ memory layout exactly, enabling high-performance data parsing. The Python client also provides script-friendly incremental interfaces and automatic reconnection.
+The `bodyos` package provides a socket client with no third-party dependencies. It uses `ctypes` to parse the corresponding C++ memory layout and provides incremental controls, data types, and utilities. See the [public API overview](#10-public-api-overview).
 
 ```python
 from bodyos import BodyClient, WorkMode, CsvRecordConfig
@@ -65,9 +65,9 @@ if sensors and sensors.link_state == 1:
     print(f"IMU Yaw: {sensors.data.imu.yaw}")
 ```
 
-- **Fast reads**: `latest_sensors()` reads a snapshot directly from local memory in microseconds, with **no network I/O overhead**.
-- **Lazy streaming**: On the first call, the SDK establishes the streaming connection in the background and starts an independent thread that continuously updates the local cache.
-- **Automatic reconnection**: If the daemon restarts or the connection is lost, the background thread attempts to reconnect to `bodyos_stream.sock` once per second. After recovery, `link_state` automatically returns to `1`.
+- **Snapshot reads**: When streaming is working, `latest_sensors()` reads the local cache; it returns `None` during startup or when no valid data is available.
+- **Lazy streaming**: On the first call, the client connects to the streaming socket on the calling thread, then starts a background receiver on success. Starting or resetting the stream can block, so not every call is free of I/O.
+- **Recovery**: When the stream disconnects, the receiver stops. A subsequent `latest_sensors()` call attempts to reconnect; the background thread does not retry every second. If a daemon restart also disconnects the control socket, close the old client and create a new `BodyClient`; a recovered stream does not mean the control connection has recovered.
 - **Data structure**: The `data` field of the returned `AllSensors` object is a nested `dataclass`. Access values directly through intuitive properties such as `.data.imu.yaw` and `.data.motors[0].speed`.
 
 ---
@@ -87,7 +87,7 @@ if sensors and sensors.link_state == 1:
 
 ## 6. Advanced Incremental BLE Control
 
-Unlike the C++ full-structure interfaces, the Python client provides convenient incremental operations. **Users change only the fields they need; the lower layer compares and merges the state automatically**, preventing omitted fields from being cleared accidentally.
+The Python client provides incremental operations that let users specify only the fields to change; C++ also provides incremental interfaces. The Python client attempts to synchronize existing state before merging unspecified fields.
 
 ### 6.1 Incremental Updates (Strongly Recommended)
 
@@ -97,15 +97,17 @@ These interfaces are safer and do not require knowledge of the complete data str
 | :--- | :--- |
 | `update_ble_assist(mode, scene, level, active, auto_recognize, ease_scene_bit_switch, acc_scene_bit_switch, train_scene_bit_switch)` | Incrementally updates assist parameters. For example, `update_ble_assist(level=50)` changes only the assist level while preserving the other parameters. `active` is `0/1` (running/paused) and `auto_recognize` is `0/1` (off/on). EASE/ACC masks range from `0x000F` to `0x07FF` with the low 4 bits fixed to `1`; the TRAIN mask ranges from `0x03` to `0x0F` with the low 2 bits fixed to `1`. |
 | `update_ble_boost(active: int)` | Incrementally updates Boost mode (`0` = start, `1` = stop). |
-| `update_ble_expert(mode, smooth, base, speed, freq, resp, coeff)` | Incrementally updates expert-mode parameters. `mode` is 0 or 1; `smooth`, `base`, `speed`, `freq`, and `resp` range from -200 to 200; `coeff` ranges from -20 to 20. Invalid parameters raise `BodyOsError` before synchronization or sending. On the first call, the client silently retrieves the complete lower-level parameter set as the baseline. |
+| `update_ble_expert(mode, smooth, base, speed, freq, resp, coeff)` | Incrementally updates expert-mode parameters. `mode` is 0 or 1; `smooth`, `base`, `speed`, `freq`, and `resp` range from -200 to 200; `coeff` ranges from -20 to 20. Invalid parameters raise `BodyOsError` before synchronization or sending. Each call attempts to synchronize the lower-level expert parameters as a baseline. |
 
-### 6.2 Cached Status Reads
+### 6.2 Status Reads
+
+These methods may wait for stream data; expert status also makes a synchronous IPC request. They are not suitable for high-frequency or real-time loops.
 
 | Interface | Description |
 | :--- | :--- |
-| `fetch_ble_assist_status()` | Reads the current cached assist status without blocking; returns `BleAsistSetReqAck` or `None`. |
-| `fetch_ble_boost_status()` | Reads the cached Boost status. |
-| `fetch_ble_expert_status()` | Reads the cached expert-mode status. |
+| `fetch_ble_assist_status()` | Attempts to synchronize assist status from the stream; returns `BleAsistSetReqAck` or `None`. |
+| `fetch_ble_boost_status()` | Attempts to synchronize Boost status from the stream; returns `BleBoostModeReqAck` or `None`. |
+| `fetch_ble_expert_status()` | Synchronizes the stream and requests expert parameters over IPC; returns `BleExpertModeReqAck` or `None`. Request failures may raise an exception. |
 
 ### 6.3 Full Updates (Not Recommended)
 
@@ -114,7 +116,7 @@ These interfaces require detailed knowledge of the complete data structures.
 | Interface | Description |
 | :--- | :--- |
 | `Optional[BleAsistSetReqAck] ble_set_assist(req: BleAsistSetReqAck)` | Sends the complete assist-parameter structure and blocks while waiting for the hardware ACK structure. |
-| `Optional[BleBootModeReqAck] ble_set_boost(req: BleBootModeReqAck)` | Sends the complete Boost-parameter structure and blocks while waiting for the hardware ACK structure. |
+| `Optional[BleBoostModeReqAck] ble_set_boost(req: BleBoostModeReqAck)` | Sends the complete Boost-parameter structure and blocks while waiting for the hardware ACK structure. |
 | `Optional[BleExpertModeReqAck] ble_set_expert(req: BleExpertModeReqAck)` | Sends the complete expert-mode structure and blocks while waiting for the hardware ACK structure. |
 
 ### Full Read
@@ -189,7 +191,7 @@ to reset a process-shared measurement window.
 
 ## 9. Asynchronous Compressed CSV Recording
 
-The Python client includes an asynchronous double-buffered queue, so recording never blocks the main control loop.
+The recorder uses a background thread and a bounded queue to write directly to `.csv.gz` files. `record_sensors()` enqueues without waiting; new data is dropped when the queue is full. Starting a recording creates directories and files, so do not start it in a high-frequency loop.
 
 ```python
 from bodyos import CsvRecordConfig
@@ -200,17 +202,42 @@ cfg = CsvRecordConfig(
     file_prefix="sensor_log",
     max_file_size=10 * 1024 * 1024, # Rotate at 10 MB per file
     max_files=5,                    # Keep at most 5 files
-    duration_sec=60                 # Stop automatically after 60 seconds
+    duration_sec=60                 # Check the 60-second limit when processing rows
 )
 
-# 2. Start recording (returns immediately)
+# 2. Start recording
 client.start_record(cfg)
 
-# 3. Enqueue data in the main loop (non-blocking, microsecond-level)
+# 3. Enqueue data in the main loop (non-blocking)
 client.record_sensors(sensors)
 
-# 4. Stop recording (flush and compress safely in the background)
+# 4. Stop recording (wait for the worker and close the file)
 client.stop_record()
 ```
 
-> **💡 Tip**: After `stop_record()` is called, the background thread automatically compresses remaining `.csv` files into `.csv.gz` with Zlib Gzip and removes the original files to reduce storage use.
+`stop_record()` waits up to 2 seconds for the worker, then closes the file; if the wait times out, queued data is not guaranteed to be fully written. File rotation uses an estimate of approximately 50 bytes per row rather than the exact file size; the duration limit is checked when processing rows.
+
+---
+
+## 10. Public API Overview
+
+All names below can be imported directly using `from bodyos import ...`:
+
+| Category | Public names | Purpose |
+| :--- | :--- | :--- |
+| Client and exception | `BodyClient`, `BodyOsError` | Connect to the daemon; the exception's `code` attribute provides the error code. |
+| Modes and configuration | `WorkMode`, `DriverConfigIndex`, `DriverControlMode`, `work_mode_to_string` | Work modes, driver configuration, and mode names. |
+| Sensors and statistics | `AllSensors`, `SensorData`, `ImuData`, `ImuQuaData`, `MotorStatus`, `BaroStatus`, `BmsStatus`, `LegStatus`, `BleHeartStatus`, `CommunicationStats` | Sensor snapshot and communication statistics data types. |
+| BLE data | `BleAsistSetReqAck`, `BleBoostModeReqAck`, `BleExpertModeReqAck`, `BleExpertModeParamGetAck` | Data types for full BLE parameters and responses. |
+| Recording | `CsvRecordConfig`, `CsvRecorder` | Configure recording or submit rows directly to the recorder. |
+| Status decoding | `Alarms`, `MotorStatusBits` | Decode alarm masks and motor status words. |
+
+For example, decode an alarm and a motor status independently:
+
+```python
+from bodyos import Alarms, MotorStatusBits
+
+alarm = Alarms.LEFT_HIP_CAN_COMMUNICATION_ERROR
+print(Alarms.to_string(alarm), Alarms.has_critical_alarm(alarm))
+print(MotorStatusBits.to_string(MotorStatusBits.SWITCHED_ON))
+```

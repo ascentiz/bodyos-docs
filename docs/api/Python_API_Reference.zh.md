@@ -1,8 +1,8 @@
-# Python API Reference (`client.py`)
+# Python API Reference
 
 [← 返回 BodyOS SDK 开发者手册](./README.zh.md)
 
-本模块提供一个零第三方依赖的纯 Socket 通信客户端，并在内部使用了 `ctypes` 完美对齐 C++ 的底层内存结构，实现了极高性能的数据解析。此外，Python 端还提供了更符合脚本习惯的高级增量接口与自动重连机制。
+`bodyos` 包提供零第三方依赖的 Socket 客户端，使用 `ctypes` 解析与 C++ 对应的底层内存结构，并提供增量控制、数据类型和工具类。公开接口总览见[第 10 节](#10-公开接口总览)。
 
 ```python
 from bodyos import BodyClient, WorkMode, CsvRecordConfig
@@ -63,9 +63,9 @@ if sensors and sensors.link_state == 1:
     print(f"IMU Yaw: {sensors.data.imu.yaw}")
 ```
 
-*   **极速读取**：`latest_sensors()` 直接从本地内存读取快照，耗时在微秒级，**没有任何网络 I/O 开销**。
-*   **推流懒加载**：首次调用该接口时，SDK 会在后台自动建立推流连接，并启动独立线程持续更新本地缓存。
-*   **自动重连**：如果 daemon 进程重启或网络断开，后台线程会在每 1 秒尝试重连 `bodyos_stream.sock`，恢复后 `link_state` 会自动变为 `1`。
+*   **读取快照**：推流正常时，`latest_sensors()` 从本地缓存读取；启动中或没有有效数据时返回 `None`。
+*   **推流懒加载**：首次调用时，客户端在调用线程中连接推流 Socket，成功后启动后台线程更新缓存。连接或重置推流时该调用可能阻塞，不应假设每次调用都无 I/O。
+*   **断线恢复**：推流断开后，后台接收线程停止；后续调用 `latest_sensors()` 时会尝试重新建立推流连接，而不是后台每秒自动重连。若控制 Socket 也因 daemon 重启而断开，需要关闭旧客户端并重新创建 `BodyClient`；推流恢复不代表控制连接已恢复。
 *   **数据结构**：返回的 `AllSensors` 对象中的 `data` 字段是一个嵌套的 `dataclass`，您可以直接使用 `.data.imu.yaw`、`.data.motors[0].speed` 等符合直觉的属性访问。
 
 ---
@@ -84,27 +84,30 @@ if sensors and sensors.link_state == 1:
 
 ## 6. BLE 高级增量控制（特色接口）
 
-与 C++ 全量结构体不同，Python 端封装了极其友好的增量接口。**用户只需修改关心的字段，底层自动对比并合并**，有效防止未传字段被意外清零。
+Python 提供增量接口，可只指定需要修改的字段；C++ 也提供增量接口。Python 客户端会尝试先同步已有状态，再合并未传入的字段。
 
 ### 6.1 增量下发（强烈推荐，安全且无需了解结构体）
 | 接口签名 | 详细说明 |
 | :--- | :--- |
 | `update_ble_assist(mode, scene, level, active, auto_recognize, ease_scene_bit_switch, acc_scene_bit_switch, train_scene_bit_switch)` | 增量更新助力参数。例如：`update_ble_assist(level=50)` 仅改变挡位，其他参数保留。`active` 为 `0/1`（运行/暂停），`auto_recognize` 为 `0/1`（关闭/开启）。EASE/ACC 位图范围 `0x000F~0x07FF`（低 4 位固定为 1），TRAIN 位图范围 `0x03~0x0F`（低 2 位固定为 1）。 |
 | `update_ble_boost(active: int)` | 增量更新 Boost 模式（0=启动，1=关闭）。 |
-| `update_ble_expert(mode, smooth, base, speed, freq, resp, coeff)` | 增量更新专家模式参数。`mode` 为 0 或 1；`smooth`、`base`、`speed`、`freq`、`resp` 范围为 -200~200；`coeff` 范围为 -20~20。非法参数在同步或下发前抛出 `BodyOsError`。首次调用会自动静默拉取底层全量参数作为基准。 |
+| `update_ble_expert(mode, smooth, base, speed, freq, resp, coeff)` | 增量更新专家模式参数。`mode` 为 0 或 1；`smooth`、`base`、`speed`、`freq`、`resp` 范围为 -200~200；`coeff` 范围为 -20~20。非法参数在同步或下发前抛出 `BodyOsError`。每次调用都会尝试同步底层专家参数作为基准。 |
 
-### 6.2 状态缓存读取（极速）
+### 6.2 状态读取
+
+这些方法可能等待推流数据；专家状态还会发起同步 IPC 请求，不适合高频或实时循环。
+
 | 接口签名 | 详细说明 |
 | :--- | :--- |
-| `fetch_ble_assist_status()` | 极速读取当前助力状态缓存（非阻塞），返回 `BleAsistSetReqAck` 或 `None`。 |
-| `fetch_ble_boost_status()` | 极速读取 Boost 状态缓存。 |
-| `fetch_ble_expert_status()` | 极速读取专家模式状态缓存。 |
+| `fetch_ble_assist_status()` | 尝试从推流同步助力状态，返回 `BleAsistSetReqAck` 或 `None`。 |
+| `fetch_ble_boost_status()` | 尝试从推流同步 Boost 状态，返回 `BleBoostModeReqAck` 或 `None`。 |
+| `fetch_ble_expert_status()` | 同步推流并通过 IPC 请求专家参数，返回 `BleExpertModeReqAck` 或 `None`；请求失败可能抛出异常。 |
 
 ### 6.3 全量下发（不推荐使用，需了解详细结构体细节）
 | 接口签名 | 详细说明 |
 | :--- | :--- |
 | `Optional[BleAsistSetReqAck] ble_set_assist(req: BleAsistSetReqAck)` | 全量下发助力参数，会阻塞等待硬件回 ACK 结构体。 |
-| `Optional[BleBootModeReqAck] ble_set_boost(req: BleBootModeReqAck)` | 全量下发Boost参数，会阻塞等待硬件回 ACK 结构体。 |
+| `Optional[BleBoostModeReqAck] ble_set_boost(req: BleBoostModeReqAck)` | 全量下发Boost参数，会阻塞等待硬件回 ACK 结构体。 |
 | `Optional[BleExpertModeReqAck] ble_set_expert(req: BleExpertModeReqAck)` | 全量下发专家模式参数，会阻塞等待硬件回 ACK 结构体。 |
 
 ### 全量拉取
@@ -173,7 +176,7 @@ client.reset_communication_stats()
 
 ## 9. 异步 CSV 压缩录制
 
-Python 端内置了异步双缓冲队列，录制操作绝不会阻塞主控循环。
+录制器使用后台线程和有界队列，将数据直接写入 `.csv.gz` 文件。`record_sensors()` 以非阻塞方式入队；队列满时新数据会被丢弃。启动录制会创建目录和文件，不应在高频循环中调用。
 
 ```python
 from bodyos import CsvRecordConfig
@@ -184,17 +187,42 @@ cfg = CsvRecordConfig(
     file_prefix="sensor_log",
     max_file_size=10 * 1024 * 1024, # 单文件 10MB 滚动
     max_files=5,                    # 最多保留 5 个文件
-    duration_sec=60                 # 录制 60 秒后自动停止
+    duration_sec=60                 # 处理数据行时检查是否已达到 60 秒
 )
 
-# 2. 开始录制（立刻返回）
+# 2. 开始录制
 client.start_record(cfg)
 
-# 3. 在主循环中投递数据（微秒级非阻塞）
+# 3. 在主循环中投递数据（非阻塞入队）
 client.record_sensors(sensors)
 
-# 4. 停止录制（通知后台线程安全落盘并压缩）
+# 4. 停止录制（等待后台线程并关闭文件）
 client.stop_record()
 ```
 
-> **💡 提示**：调用 `stop_record()` 后，后台线程会自动把遗留的 `.csv` 文件使用 Zlib Gzip 压缩为 `.csv.gz` 格式，并删除原文件，以节省设备存储。
+`stop_record()` 最多等待后台线程 2 秒，然后关闭文件；超时情况下不能保证队列中的数据全部写完。文件滚动使用每行约 50 字节的估算值，而不是精确文件大小；时长限制在处理数据行时检查。
+
+---
+
+## 10. 公开接口总览
+
+以下名称均可直接通过 `from bodyos import ...` 导入：
+
+| 类别 | 公开名称 | 用途 |
+| :--- | :--- | :--- |
+| 客户端与异常 | `BodyClient`、`BodyOsError` | 连接 daemon；异常的 `code` 属性提供错误码。 |
+| 工作模式与配置 | `WorkMode`、`DriverConfigIndex`、`DriverControlMode`、`work_mode_to_string` | 工作模式、驱动器配置及模式名称。 |
+| 传感器与统计 | `AllSensors`、`SensorData`、`ImuData`、`ImuQuaData`、`MotorStatus`、`BaroStatus`、`BmsStatus`、`LegStatus`、`BleHeartStatus`、`CommunicationStats` | 传感器快照和通信统计的数据类型。 |
+| BLE 数据 | `BleAsistSetReqAck`、`BleBoostModeReqAck`、`BleExpertModeReqAck`、`BleExpertModeParamGetAck` | BLE 全量参数和应答的数据类型。 |
+| 录制 | `CsvRecordConfig`、`CsvRecorder` | 配置录制，或直接向录制器提交数据行。 |
+| 状态解析 | `Alarms`、`MotorStatusBits` | 解析报警掩码和电机状态字。 |
+
+例如，独立解析报警与电机状态：
+
+```python
+from bodyos import Alarms, MotorStatusBits
+
+alarm = Alarms.LEFT_HIP_CAN_COMMUNICATION_ERROR
+print(Alarms.to_string(alarm), Alarms.has_critical_alarm(alarm))
+print(MotorStatusBits.to_string(MotorStatusBits.SWITCHED_ON))
+```
