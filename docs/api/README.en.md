@@ -67,11 +67,11 @@ if sensors:
 
 The core API descriptions and example code are split into the following documents:
 
-- 📘 **[Complete C++ API Reference (`BodyClient` and public headers)](./C++_API_Reference.md)**
+- 📘 **[Complete C++ API Reference (`BodyClient` and public headers)](./C++_API_Reference.en.md)**
     - Covers work modes, high-frequency motor control (torque/velocity/position), configuration read/write operations, BLE parameter updates, and other low-level interfaces.
-- 📗 **[Complete Python API Reference](./Python_API_Reference.md)**
+- 📗 **[Complete Python API Reference](./Python_API_Reference.en.md)**
     - Covers incremental interfaces, asynchronous recording, stream recovery, public data types, and memory-aligned parsing.
-- 🚀 **[Official Example Guide](./Examples_Guide.md)**
+- 🚀 **[Official Example Guide](./Examples_Guide.en.md)**
     - Provides detailed explanations and safety mechanisms for four core demos, including C++ and Python versions of `sensor_read_record` and `body_assist_control`.
 
 ## ❓ Frequently Asked Questions

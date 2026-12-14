@@ -59,11 +59,11 @@ if sensors:
 ## 📚 详细文档导航
 为了实现更好的阅读体验，核心接口说明与示例代码已拆分至以下独立文档，请点击查阅：
 
-*   📘 **[C++ API 完整参考（BodyClient 与公开头文件）](./C++_API_Reference.md)**
+*   📘 **[C++ API 完整参考（BodyClient 与公开头文件）](./C++_API_Reference.zh.md)**
     *   包含工作模式、电机高频控制（力矩/速度/位置）、配置读写、BLE 参数下发等底层接口。
-*   📗 **[Python API 完整参考](./Python_API_Reference.md)**
+*   📗 **[Python API 完整参考](./Python_API_Reference.zh.md)**
     *   包含增量接口、异步录制、推流恢复、公开数据类型与内存对齐解析机制。
-*   🚀 **[官方示例代码详解 (Examples)](./Examples_Guide.md)**
+*   🚀 **[官方示例代码详解 (Examples)](./Examples_Guide.zh.md)**
     *   包含 C++ 与 Python 双版本的 `sensor_read_record`、`body_assist_control` 等 4 个核心 Demo 的深入解析与安全机制讲解。
 
 ## ❓ 常见问题 (FAQ)
