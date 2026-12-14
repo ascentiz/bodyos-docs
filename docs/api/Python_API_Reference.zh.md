@@ -2,7 +2,7 @@
 
 [← 返回 BodyOS SDK 开发者手册](./README.zh.md)
 
-`bodyos` 包提供零第三方依赖的 Socket 客户端，使用 `ctypes` 解析与 C++ 对应的底层内存结构，并提供增量控制、数据类型和工具类。公开接口总览见[第 10 节](#10-公开接口总览)。
+`bodyos` 包提供零第三方依赖的 Socket 客户端，使用 `ctypes` 解析与 C++ 对应的底层内存结构，并提供增量控制、数据类型和工具类。公开接口总览见[第 10 节](#10)。
 
 ```python
 from bodyos import BodyClient, WorkMode, CsvRecordConfig

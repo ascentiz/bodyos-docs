@@ -2,7 +2,7 @@
 
 [← 返回 BodyOS SDK 开发者手册](./README.zh.md)
 
-本模块提供与 `bodyos-daemon` 通信的 C++ 客户端接口（`BodyClient`，声明在 `client.hpp`）。适用于需要极高性能的实时控制场景。接口用到的数据类型、枚举、错误码、报警解析等其他公开头文件见[第 10 节](#10-公开头文件总览)。
+本模块提供与 `bodyos-daemon` 通信的 C++ 客户端接口（`BodyClient`，声明在 `client.hpp`）。适用于需要极高性能的实时控制场景。接口用到的数据类型、枚举、错误码、报警解析等其他公开头文件见[第 10 节](#10)。
 
 ```cpp
 #include <bodyos/app/client.hpp>
