@@ -5,7 +5,7 @@
 The `bodyos` package provides a socket client with no third-party dependencies. It uses `ctypes` to parse the corresponding C++ memory layout and provides incremental controls, data types, and utilities. See the [public API overview](#10-public-api-overview).
 
 ```python
-from bodyos import BodyClient, WorkMode, CsvRecordConfig
+from bodyos import BodyClient, WorkMode, ErrorCode, CsvRecordConfig
 ```
 
 ---
@@ -28,11 +28,14 @@ client = BodyClient(sock_path="/run/bodyos/bodyos.sock",
 
 | Interface | Description |
 | :--- | :--- |
-| `bool link_is_connected()` | Checks whether the underlying physical hardware, such as the STM32, is online. The link is considered disconnected after 1.5 seconds without data. |
-| `bool request_work_mode(mode: WorkMode)` | Requests a work-mode change.<br>• `WorkMode.NONE`: Initial state<br>• `WorkMode.DATA_COLLECT`: Data collection only; control is rejected<br>• `WorkMode.AZ_CONTROL`: AZ device takes control<br>• `WorkMode.USER_CONTROL`: Direct user control |
+| `bool link_is_connected()` | Checks whether the underlying physical hardware, such as the STM32, is online. Each module uses `max(3 * configured report period, 1.5 seconds)`; direct control mode relaxes the minimum to 5 seconds. The link is considered disconnected when no expected module has a fresh heartbeat. |
+| `bool request_work_mode(mode: WorkMode, lease_ms: int = 0)` | Requests a control work-mode change. Data collection, storage, and read-only queries are allowed for multiple processes/clients in every mode without a mode request; control interfaces (assist level/mode, expert parameters, force-control passthrough) are usable by only one process at a time. Priority: `USER_CONTROL` > `AZ_CONTROL` > `NONE`; the daemon starts in `AZ_CONTROL` with control initially owned by the default key-response control process (physical keys work only when that process owns control in `AZ_CONTROL`).<br>• While the default key process owns control, a new process requesting `AZ_CONTROL`/`USER_CONTROL` is granted ownership<br>• While a non-default process owns control, requests from other processes are rejected (`False`)<br>• Any IPC request from the owner renews its lease (`lease_ms`; 0 uses 5000ms, clamped 100~600000ms); when the owner exits, disconnects, or its lease expires, control automatically returns to the default key process in `AZ_CONTROL` and BLE assist/expert defaults are reinitialized<br>• `NONE` is lowest priority and rejects control writes; an explicit `NONE` request from the owner releases control back to the default key process<br>• Returning control to `AZ_CONTROL` always sets the driver gait control mode (`gait_mode`) to 0 |
+| `ErrorCode request_work_mode_status(mode: WorkMode, lease_ms: int = 0)` | Low-level work-mode request interface. It does not print or convert the result to `bool` and returns the daemon `ErrorCode`: `OK` = approved, `MODE_SWITCH_DENIED` = control is owned by another process or the priority is not allowed, `TIMEOUT` = physical link disconnected or daemon timeout, `INVALID_PARAM` = invalid mode/lease, `UNKNOWN` = empty/unknown response; IPC transport failures return their `BodyOsError` code. Useful when callers want to map error codes to their own messages. |
 | `WorkMode get_work_mode()` | Returns the daemon's current work mode. |
 
 > **⚠️ Safety notice**: If the underlying physical link is disconnected (`link_state = 0`), the daemon may reject a mode-change request and return `False`.
+>
+> **Denial reason helper**: `work_mode_denied_reason(code)` returns the reason text for a code, and `print_work_mode_denied_reason(client, requested, code)` prints the complete hint; both are exported from `bodyos`.
 
 ---
 
@@ -42,10 +45,12 @@ If an input `list` contains fewer than four values, the SDK pads it with `0.0`. 
 
 | Interface | Description |
 | :--- | :--- |
-| `set_motor_enable(enable: bool, node_mask: int = 0x0F)` | Requires `USER_CONTROL`. Sends a one-way command up to three times and confirms present nodes using cached status words updated by driver reports. The device type comes from a BLE heartbeat received within 1.5 seconds; an absent heartbeat, unsupported type, or failed confirmation raises `BodyOsError`. When disabling with an unknown device type, the command is still attempted once before reporting the error. The low four `node_mask` bits select left hip, right hip, left knee, and right knee; `0x0F` or `0x00` selects all. |
+| `set_motor_enable(enable: bool, node_mask: int = 0x0F)` | Requires `USER_CONTROL`. Sends a one-way command up to three times and confirms present nodes using cached status words updated by driver reports. The device type comes from a valid BLE heartbeat (timeout `max(3000ms, ble_ms*2+500ms)`), and commands are sent only to present nodes; an absent heartbeat, unsupported type, or failed confirmation raises `BodyOsError`. When disabling with an unknown device type, the command is still attempted once before reporting the error. The low four `node_mask` bits select left hip, right hip, left knee, and right knee; `0x0F` or `0x00` selects all. |
 | `set_torque(node_mask: int, torques: List[float])` | Sends torque commands in Nm.<br>**Limit**: `[-2.0, 2.0]`. |
-| `set_velocity(node_mask: int, speeds: List[float])` | Sends velocity commands in revolutions per second.<br>**Limit**: `[-40.0, 40.0]`. |
-| `set_position(node_mask: int, positions: List[float])` | Sends position commands in revolutions.<br>**Limit**: `[-32.0, 32.0]`. |
+| `set_velocity(node_mask: int, speeds: List[float])` | **Currently disabled**: always raises `BodyOsError` (code=15, `NOT_SUPPORTED`) and sends nothing. Originally sent velocity in revolutions per second. |
+| `set_position(node_mask: int, positions: List[float])` | **Currently disabled**: always raises `BodyOsError` (code=15, `NOT_SUPPORTED`) and sends nothing. Originally sent position in revolutions. |
+
+> **Left/right mirroring**: The motors are mounted symmetrically and all interfaces use the **right side** as the reference. Torque, velocity, and position values for nodes `m0` (left hip, `0x01`) and `m2` (left knee, `0x04`) are sign-inverted by the daemon before they are written into the driver payload, so callers supply right-side-reference values. `node_mask = 0` (same value for all nodes) is expanded into four per-node entries.
 
 ### Gait and Firmware
 
@@ -69,6 +74,8 @@ if sensors and sensors.link_state == 1:
 - **Lazy streaming**: On the first call, the client connects to the streaming socket on the calling thread, then starts a background receiver on success. Starting or resetting the stream can block, so not every call is free of I/O.
 - **Recovery**: When the stream disconnects, the receiver stops. A subsequent `latest_sensors()` call attempts to reconnect; the background thread does not retry every second. If a daemon restart also disconnects the control socket, close the old client and create a new `BodyClient`; a recovered stream does not mean the control connection has recovered.
 - **Data structure**: The `data` field of the returned `AllSensors` object is a nested `dataclass`. Access values directly through intuitive properties such as `.data.imu.yaw` and `.data.motors[0].speed`.
+- **Left/right mirroring**: Motor data uses the **right side** as the reference. For the left motors `motors[0]` (m0 left hip) and `motors[2]` (m2 left knee), the daemon has already sign-inverted `speed`, `angle_deg`, and `current`; `hall`, `bus_voltage`, `temperature`, and `status` keep their raw values.
+- **Deduplication hint**: `AllSensors.module_seq[ModuleId]` increments each time the daemon accepts a sensor report for that module (index: 1=driver, 2=barometer, 3=IMU, 4=BLE, 5=BMS, 6=leg). Stream snapshots are produced on a fixed cadence, so use the module's `module_seq` entry to detect a new frame (one record per report frame); `stream_seq` is the stream snapshot sequence and increments on every broadcast.
 
 ---
 
@@ -226,7 +233,7 @@ All names below can be imported directly using `from bodyos import ...`:
 | Category | Public names | Purpose |
 | :--- | :--- | :--- |
 | Client and exception | `BodyClient`, `BodyOsError` | Connect to the daemon; the exception's `code` attribute provides the error code. |
-| Modes and configuration | `WorkMode`, `DriverConfigIndex`, `DriverControlMode`, `work_mode_to_string` | Work modes, driver configuration, and mode names. |
+| Modes and configuration | `WorkMode`, `ErrorCode`, `DriverConfigIndex`, `DriverControlMode`, `work_mode_to_string` | Work modes, error codes, driver configuration, and mode names. |
 | Sensors and statistics | `AllSensors`, `SensorData`, `ImuData`, `ImuQuaData`, `MotorStatus`, `BaroStatus`, `BmsStatus`, `LegStatus`, `BleHeartStatus`, `CommunicationStats` | Sensor snapshot and communication statistics data types. |
 | BLE data | `BleAsistSetReqAck`, `BleBoostModeReqAck`, `BleExpertModeReqAck`, `BleExpertModeParamGetAck` | Data types for full BLE parameters and responses. |
 | Recording | `CsvRecordConfig`, `CsvRecorder` | Configure recording or submit rows directly to the recorder. |

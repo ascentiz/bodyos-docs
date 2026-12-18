@@ -73,7 +73,12 @@ daemon 启动后会等待最多约 30 秒，检查控制 IPC 应答和推流 soc
 ```bash
 sudo ./bodyos_sdk_upgrade.sh bodyos-sdk-v2.1.0.tar.gz
 ```
-自动完成：解压 → 编译 Python SDK → 对比 systemd → 原子切换 symlink → 重启 → 失败回滚 → 清理旧版本。
+自动完成：解压 → 编译 Python SDK → 对比 systemd → 停止旧服务和残留进程 → 原子切换 symlink → 重启 → 失败回滚 → 清理旧版本。
+升级会为 `systemctl stop` 设置超时，并在切换前扫描部署目录、`bodyos-daemon`、`sensor_monitor_server`
+及旧服务 `MainPID`，先 `SIGTERM`、超时后 `SIGKILL`，确保旧进程不再占用串口/CAN；`bodyos-smart-network`
+默认保留运行，仅在使用 `--update-network-service` 时停止并更新。
+升级还会停用并删除新版本已不再提供的 BodyOS 服务（按 `/etc/systemd/system` 下单元的 `ExecStart`
+是否指向部署目录识别），删除时同样处理停止超时和残留进程。
 
 ## 回滚
 ```bash
@@ -86,6 +91,12 @@ sudo ./bodyos_sdk_upgrade.sh --list                 # 查看已安装
 默认删除 `/etc/bodyos/` 用户配置，保留 `bodyos` 用户；日志默认删除，可用
 `--keep-logs` 保留，配置可用 `--keep-config` 保留。
 `/etc/default/bodyos-smart-network` 中的连接 UUID 配置不会被删除。
+卸载会停用并删除 `/etc/systemd/system` 下所有 BodyOS 服务：除已知服务名外，还会按 `ExecStart`
+指向部署目录或名字匹配 `bodyos-*.service` 扫描，清理旧版本安装过、新版本已移除的残留服务，
+并清理 `*.wants`/`*.requires` 下的自启软链（含单元文件已丢失的悬空软链）。
+`systemctl stop` 设有超时保护；卸载还会按部署目录、`bodyos-daemon`、`sensor_monitor_server`、
+`bodyos-smart-network.sh` 以及服务 `MainPID` 扫描残留进程，先发送 `SIGTERM`，等待超时后发送
+`SIGKILL`，确认没有 BodyOS 进程运行后才删除部署文件。
 
 ```bash
 # 完全卸载（交互确认）

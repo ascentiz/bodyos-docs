@@ -14,7 +14,7 @@
 
 ## 1. `sensor_read_record` (传感器读取与异步录制)
 
-**功能**：演示如何申请只读模式（`DATA_COLLECT`），高频拉取传感器数据，并利用后台线程写入压缩的 `.csv.gz`。适合做数据采集与离线算法分析。
+**功能**：演示如何直接拉取传感器数据（数据采集在任何 `WorkMode` 下都允许），并利用后台线程写入压缩的 `.csv.gz`。适合做数据采集与离线算法分析。
 
 ### 运行方式
 ```bash
@@ -22,14 +22,14 @@
 /opt/bodyos/current/bin/sensor_read_record -t 10 -i 100
 
 # Python 版本
-python3 /opt/bodyos/current/share/bodyos/python/examples/sensor_read_record.py -t 10 -i 100
+python3 /opt/bodyos/current/python/examples/sensor_read_record.py -t 10 -i 100
 ```
 *   `-t 10`: 运行 10 秒后自动退出。
-*   `-i 100`: 录制间隔为 100ms（内部利用 `seq` 去重，避免重复写相同帧）。
+*   `-i 100`: 录制间隔为 100ms（内部利用 `module_seq[1]`/驱动器序号去重，避免重复写相同驱动器帧）。
 
 ### 核心逻辑与安全机制
-1.  **模式申请**：脚本首先会申请 `DATA_COLLECT` 模式。这是**绝对只读模式**，底层会强制切断一切电机使能指令，保证硬件绝对安全。
-2.  **数据去重**：主循环以 1ms 周期轮询，但内部利用 `seq` 帧序号进行去重，只有发现新帧才进行处理。这保证了硬件 100Hz 的推流频率不会导致重复写入。
+1.  **无需申请工作模式**：数据采集/只读查询在任何 `WorkMode` 下都被允许，脚本不会申请控制模式，也不会下发任何控制或写指令。
+2.  **数据去重**：主循环以 1ms 周期轮询，但内部利用 `module_seq[1]`（驱动器，`az::ModuleId::DRIVER`）去重（daemon 每收到一帧该模块的报告就递增，与 100Hz 推流快照解耦）。其它模块也可用各自序号判断新帧：`module_seq[2]`=气压计、`[3]`=IMU、`[4]`=BLE、`[5]`=BMS、`[6]`=腿板。
 3.  **异步落盘**：`client.record_sensors(sensors)` 操作仅将数据放入内存队列（微秒级），真正的磁盘 IO 与 Gzip 压缩在独立后台线程中完成，**绝不影响 1000Hz 的推流接收与主循环**。
 4.  **优雅退出**：退出时，脚本包含一个短暂的延时，用于等待后台 Gzip 线程完成最终的 `.csv` 到 `.csv.gz` 转换，防止数据丢失。
 
@@ -45,7 +45,7 @@ python3 /opt/bodyos/current/share/bodyos/python/examples/sensor_read_record.py -
 /opt/bodyos/current/bin/body_assist_control -m 0 -s 2 -l 50
 
 # Python
-python3 /opt/bodyos/current/share/bodyos/python/examples/body_assist_control.py -m 0 -s 2 -l 50
+python3 /opt/bodyos/current/python/examples/body_assist_control.py -m 0 -s 2 -l 50
 ```
 *   `-m` (mode): 0=EASE, 1=ACC, 2=TRAIN
 *   `-s` (scene): 运动场景序号（不同模式有不同范围限制）
@@ -74,7 +74,7 @@ python3 /opt/bodyos/current/share/bodyos/python/examples/body_assist_control.py 
 /opt/bodyos/current/bin/body_expert_control --smooth 50 --base 10
 
 # Python
-python3 /opt/bodyos/current/share/bodyos/python/examples/body_expert_control.py --smooth 50 --base 10
+python3 /opt/bodyos/current/python/examples/body_expert_control.py --smooth 50 --base 10
 ```
 *   `-r` (read): 从本地缓存读取全量专家参数并打印。
 *   `--mode`, `--smooth`, `--base`, `--speed`, `--freq`, `--resp`, `--coeff`: 分别修改不同的物理参数。
@@ -95,7 +95,7 @@ python3 /opt/bodyos/current/share/bodyos/python/examples/body_expert_control.py 
 /opt/bodyos/current/bin/body_boost_control -m 0
 
 # Python
-python3 /opt/bodyos/current/share/bodyos/python/examples/body_boost_control.py -m 0
+python3 /opt/bodyos/current/python/examples/body_boost_control.py -m 0
 ```
 *   `-m` (mode): `boost_mode` 取值，0=开始执行 Boost，1。
 *   `-r` (read): 仅从本地缓存读取当前 Boost 状态并退出。
@@ -117,14 +117,19 @@ python3 /opt/bodyos/current/share/bodyos/python/examples/body_boost_control.py -
 /opt/bodyos/current/bin/direct_motor_control -m 0 -n 0x0F -v 1.0
 
 # Python
-python3 /opt/bodyos/current/share/bodyos/python/examples/direct_motor_control.py -m 0 -n 0x0F -v 1.0
+python3 /opt/bodyos/current/python/examples/direct_motor_control.py -m 0 -n 0x0F -v 1.0
 ```
 *   `-m`: 0=力矩，1=速度，2=位置
 *   `-n`: 节点掩码 (15 或 0x0F 代表全部四个电机)
-*   `-v`: 目标值
+*   `-v`: 目标值，默认为 `0.1`（左右电机对称安装，统一以右侧为基准：`m0` 左髋、`m2` 左膝在 daemon 下发前自动取反，因此四个节点填同一数值时左右实际转向相反）
+*   `-t`: 控制持续时间，单位秒，默认为 `5.0`
+*   `-c`: 可选 CPU 亲和性，例如 `--cpu 2` 或 `--cpu 2,3`（仅在 Linux 生效）
 *   `-r`: 仅读取当前控制模式并退出
 
+控制循环以 500Hz（2ms 周期）定时发送力矩指令。
+
 ### 核心逻辑与安全机制
-1.  **强制接管**：先申请 `USER_CONTROL` 模式，然后调用 `set_gait_mode(1)` 踢掉底层算法，并**回读验证**确认接管成功后，才下发使能指令。
-2.  **物理安全限幅**：在把值发送给驱动器前，代码强制进行安全范围限制（力矩 ±2.0Nm，速度 ±40 turn/s，位置 ±32 圈），越界直接拒绝。
-3.  **退出保护**：示例在交还控制前发送零速度并请求失能。失能指令单向发送，但会等待驱动器自动上报更新缓存以确认状态；失败时会报错，不能保证电机已停止。使能失败时，示例也会尝试失能。
+1.  **运行前确认**：非只读模式启动后会显示安全警告并要求输入 `y` 确认后才继续。
+2.  **强制接管**：先申请 `USER_CONTROL` 模式（daemon 在切换模式时已将 `gait_mode` 置 1），示例随后**回读验证**确认接管成功后，才下发使能指令。
+3.  **物理安全限幅**：在把值发送给驱动器前，代码强制进行安全范围限制（力矩 ±2.0Nm，速度 ±40 turn/s，位置 ±32 圈），越界直接拒绝。
+4.  **退出保护**：示例在交还控制前发送零速度并请求失能。失能指令单向发送，但会等待驱动器自动上报更新缓存以确认状态；失败时会报错，不能保证电机已停止。使能失败时，示例也会尝试失能。

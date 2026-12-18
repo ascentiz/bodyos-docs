@@ -75,7 +75,14 @@ files and `current` are retained for troubleshooting. Check `journalctl -u bodyo
 ```bash
 sudo ./bodyos_sdk_upgrade.sh bodyos-sdk-v2.1.0.tar.gz
 ```
-The upgrade script automatically performs the following steps: extract the package → build the Python SDK → compare the systemd configuration → atomically switch the symlink → restart the service → roll back on failure → remove old versions.
+The upgrade script automatically performs the following steps: extract the package → build the Python SDK → compare the systemd configuration → stop old services and residual processes → atomically switch the symlink → restart the service → roll back on failure → remove old versions.
+The upgrade bounds `systemctl stop` with a timeout and, before switching, scans the deploy directory,
+`bodyos-daemon`, `sensor_monitor_server`, and old service `MainPID`s, sending `SIGTERM` and escalating to
+`SIGKILL` after a grace period so old processes no longer hold the serial/CAN device. `bodyos-smart-network`
+keeps running by default and is stopped/updated only with `--update-network-service`.
+It also stops and removes BodyOS services that the new version no longer provides (units under
+`/etc/systemd/system` whose `ExecStart` points to the deploy directory), with the same stop-timeout and
+residual-process handling.
 
 ## Rollback
 ```bash
@@ -88,6 +95,13 @@ sudo ./bodyos_sdk_upgrade.sh --list                 # List installed versions
 By default, `/etc/bodyos/` is removed and the `bodyos` user is preserved. Logs are deleted by default; use
 `--keep-logs` to preserve them and `--keep-config` to preserve the configuration.
 The profile UUID configuration in `/etc/default/bodyos-smart-network` is not removed.
+Uninstall stops and removes every BodyOS service under `/etc/systemd/system`: besides the known unit names it
+scans units whose `ExecStart` points to the deploy directory or whose name matches `bodyos-*.service`, so
+services installed by an older version and dropped by a newer one are cleaned up as well. Enable symlinks under
+`*.wants`/`*.requires` are removed too, including dangling ones whose unit file is already gone.
+`systemctl stop` is bounded by a timeout; uninstall also scans residual processes by deploy path,
+`bodyos-daemon`, `sensor_monitor_server`, `bodyos-smart-network.sh`, and service `MainPID`, sends `SIGTERM`,
+escalates to `SIGKILL` after a grace period, and only removes deployment files after confirming no BodyOS process remains.
 
 ```bash
 # Complete uninstall (requires interactive confirmation)

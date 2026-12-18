@@ -27,34 +27,83 @@ BodyOS 基于 **“守护进程 + 客户端双 Socket”** 架构，彻底解决
 运行日志默认保存在 `/var/log/bodyos/bodyos.log`，支持自动轮转与 Gzip 压缩。
 
 ### 2. C++ 项目集成
-在 `CMakeLists.txt` 中配置并引入：
+SDK 默认安装到 `/opt/bodyos`，`current` 是指向当前版本目录（如 `v2.0.0`）的软链。随包发布的内容如下：
+
+```text
+/opt/bodyos/current/
+├── include/bodyos/          # 公开头文件：app/、common/、ipc/、az/az_driver_config.hpp
+├── lib/                     # 静态库：libbodyos_app.a、libbodyos_az.a、libbodyos_common.a 等
+└── lib/cmake/bodyos/        # CMake 包配置：bodyosConfig.cmake、bodyosTargets.cmake
+```
+
+`/opt/bodyos/current` 不在 CMake 默认搜索前缀中，需要显式告诉 CMake 去哪里找 `bodyos` 包，二选一：
+
+* 配置时传入 `CMAKE_PREFIX_PATH`：
+
+```bash
+cmake -S . -B build -DCMAKE_PREFIX_PATH=/opt/bodyos/current
+cmake --build build
+```
+
+* 或者在 `CMakeLists.txt` 的 `find_package` 之前追加：
+
 ```cmake
-find_package(bodyos REQUIRED)
+cmake_minimum_required(VERSION 3.16)
+project(your_app CXX)
+
+set(CMAKE_CXX_STANDARD 17)                        # SDK 使用 C++17
+list(APPEND CMAKE_PREFIX_PATH "/opt/bodyos/current")
+
+find_package(bodyos REQUIRED)                     # 也可以指定最低版本：find_package(bodyos 2.0 REQUIRED)
+add_executable(your_app main.cpp)
 target_link_libraries(your_app PRIVATE bodyos::bodyos_app)
 ```
+
+链接 `bodyos::bodyos_app` 后，`/opt/bodyos/current/include` 会自动加入 include 搜索路径，直接 `#include <bodyos/...>` 即可，无需手动 `-I`：
+
 ```cpp
 #include <bodyos/app/client.hpp>
 #include <bodyos/ipc/ipc_protocol.hpp>
 
 int main() {
     bodyos::BodyClient client(bodyos::ipc::DEFAULT_SOCK_PATH);
-    client.request_work_mode(bodyos::WorkMode::DATA_COLLECT);
+    // 数据采集/只读查询在任何 WorkMode 下都允许，无需申请工作模式
     auto sensors = client.latest_sensors();
     // ...
 }
 ```
 
+注意事项：
+
+* `bodyosConfig.cmake` 会检查 `Threads`、`ZLIB` 与 `libsystemd`（pkg-config），构建机需先安装：`sudo apt install cmake g++ pkg-config zlib1g-dev libsystemd-dev`。
+* SDK 只发布公开头文件（`bodyos/app/{client,ibody,csv_recorder}.hpp`、`bodyos/common/*`、`bodyos/ipc/*`、`bodyos/az/az_driver_config.hpp`），daemon 与驱动层的内部头文件不随包发布，完整清单见 [C++ API 完整参考](./C++_API_Reference.zh.md) 第 10 节。
+* 不使用 CMake 的工程：把 `/opt/bodyos/current/include` 加入头文件搜索路径，并链接 `lib/` 下的 `bodyos_app`、`bodyos_az`、`bodyos_driver_canfd`、`bodyos_common` 及 `-lz`、`-lpthread`。
+* SDK 升级只切换 `/opt/bodyos/current` 软链，构建配置里请始终使用 `current`，不要硬编码 `vX.Y.Z`。
+* 最小接入示例见源码仓库的 `examples/find_package_smoke`（设备上 `bash verify.sh` 即执行 `cmake -DCMAKE_PREFIX_PATH=/opt/bodyos/current` 验证编译、链接与连接）。
+* SDK 交付包中的 `examples/`（安装后位于 `/opt/bodyos/current/examples/`）自带独立 `CMakeLists.txt`，可在交付包根目录或 `/opt/bodyos/current/` 下直接编译全部 C++ 示例：
+  ```sh
+  cmake -S examples -B build-examples -DCMAKE_PREFIX_PATH=/opt/bodyos/current
+  cmake --build build-examples -j
+  ```
+
 ### 3. Python 项目集成
-将 `python/bodyos` 放入你的项目路径中
+Python SDK 由安装脚本在目标机上解密并编译为 `.pyc`，直接部署到系统 `python3` 的 site-packages，无需拷贝源码，也没有第三方依赖（仅标准库 + `ctypes`）：
 ```python
-from bodyos import BodyClient, WorkMode
+from bodyos import BodyClient
 
 client = BodyClient()
-client.request_work_mode(WorkMode.DATA_COLLECT)
+# 数据采集/只读查询在任何 WorkMode 下都允许，无需申请工作模式
 sensors = client.latest_sensors()
 if sensors:
     print(f"IMU Yaw: {sensors.data.imu.yaw}")
 ```
+
+注意事项：
+
+* 可用 `python3 -c "import bodyos; print(bodyos.__file__)"` 确认安装位置；`from bodyos import ...` 在任意目录都可直接使用。
+* `.pyc` 由安装时的 `python3` 编译：请继续使用同一个解释器。若在虚拟环境中使用，请加 `--system-site-packages` 创建 venv，或把该 `bodyos` 目录复制到 venv 的 site-packages。
+* 示例脚本随包发布在 `/opt/bodyos/current/python/examples/`，例如 `python3 /opt/bodyos/current/python/examples/sensor_read_record.py -t 10 -i 100`。
+* 运行时要求 `bodyos-daemon` 已启动，且当前用户能访问 `/run/bodyos/bodyos.sock` 与 `/run/bodyos/bodyos_stream.sock`（`/run/bodyos` 属 `bodyos` 组、权限 0770，非 root 用户需加入 `bodyos` 组）。
 
 ## 📚 详细文档导航
 为了实现更好的阅读体验，核心接口说明与示例代码已拆分至以下独立文档，请点击查阅：

@@ -4,9 +4,9 @@
 
 ## CM5 系统信息
 
-运行 `bodyos-system-info.sh`，以英文只读查看 CPU、内存、SD 卡/eMMC、PMIC、网卡、
+运行 `bodyos-system-info.sh`，以英文只读查看 CPU、RTC、内存、SD 卡/eMMC、PMIC、网卡、
 USB 和风扇信息，温度以摄氏度显示。序列号、厂家 ID、温度和转速等取决于硬件、内核和固件是否提供；
-`vcgencmd`、`ip`、`iw`、`nmcli`、`lsusb` 为可选工具，缺失或读取失败会显示提示。
+`vcgencmd`、`ip`、`iw`、`nmcli`、`lsusb`、`hwclock`、`timedatectl` 为可选工具，缺失或读取失败会显示提示。
 部分信息可能需要相应的设备访问权限。MMC 的厂家通常只显示 manfid 编号，
 USB 拓扑不能保证与外壳上的物理接口一一对应。
 
@@ -14,7 +14,7 @@ USB 拓扑不能保证与外壳上的物理接口一一对应。
 sudo /opt/bodyos/current/bin/bodyos-system-info.sh
 ```
 
-不带参数时显示全部信息。可组合 `--cpu`、`--memory`、`--storage`、
+不带参数时显示全部信息。可组合 `--cpu`、`--rtc`、`--memory`、`--storage`、
 `--pmic`、`--network`、`--usb`、`--fan` 选择分类；`--all` 显示全部，
 `--help` 显示帮助。例如：
 
@@ -127,7 +127,8 @@ body_health_monitor --help
 
 - 电机状态及故障
 - BLE 报警状态
-- BMS 温度、气压等系统信息
+- AZ 设备系统信息（BMS 温度、电机温度、气压）
+- CM5 主机 CPU 核心温度
 - IPC 请求、超时和往返延迟
 - 推流丢包率、帧间隔及抖动
 - 链路连接状态

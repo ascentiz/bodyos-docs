@@ -9,7 +9,7 @@ This module provides the C++ client interface (`BodyClient`, declared in `client
 #include <bodyos/ipc/ipc_protocol.hpp>
 ```
 
-`client.hpp` already includes `csv_recorder.hpp`, `ibody.hpp`, and `az_driver_config.hpp`, which in turn pull in `types.hpp`. Include the other headers from Section 10 only when you use their contents.
+`client.hpp` already includes `csv_recorder.hpp`, `ibody.hpp`, `az_driver_config.hpp`, and `common/errors.hpp`, which in turn pull in `types.hpp`. Include the other headers from Section 10 only when you use their contents.
 
 ---
 
@@ -32,11 +32,14 @@ BodyClient(const std::string& sock_path, const std::string& stream_sock_path);
 
 | Interface | Description |
 | :--- | :--- |
-| `bool link_is_connected() const` | Checks whether the underlying physical hardware, such as the STM32/controller, is online. The link is considered disconnected if no module heartbeat is received for 1.5 consecutive seconds. |
-| `bool request_work_mode(WorkMode mode)` | Requests a work-mode change.<br>• `NONE`: Initial state; all reads and writes are rejected<br>• `DATA_COLLECT`: Data collection only; control writes are rejected<br>• `AZ_CONTROL`: AZ device takes control (`gait_mode=0`)<br>• `USER_CONTROL`: Direct user control (`gait_mode=1`) |
+| `bool link_is_connected() const` | Checks whether the underlying physical hardware, such as the STM32/controller, is online. `1.5 seconds` is the minimum floor (`LINK_TIMEOUT_MS`), not a single timeout applied to every module; each module times out after `max(3 * its configured report period, 1.5 seconds)`. With default periods, DRIVER/IMU (10 ms) and BAROMETER (20 ms) use 1.5 seconds, while BLE/BMS (1000 ms) use 3 seconds. Direct control mode (`gait_mode=1`) relaxes the floor to 5 seconds. The link is considered disconnected before the first valid report after startup, and when all expected modules have exceeded their individual timeouts. |
+| `bool request_work_mode(WorkMode mode, uint32_t lease_ms = 0)` | Requests a control work-mode change. Data collection, storage, and read-only queries are allowed for multiple processes/clients in every mode without a mode request; control interfaces (assist level/mode, expert parameters, force-control passthrough) are usable by only one process at a time. Priority: `USER_CONTROL` > `AZ_CONTROL` > `NONE`; the daemon starts in `AZ_CONTROL` with control initially owned by the default key-response control process (physical keys work only when that process owns control in `AZ_CONTROL`).<br>• While the default key process owns control, a new process requesting `AZ_CONTROL`/`USER_CONTROL` is granted ownership<br>• While a non-default process owns control, requests from other processes are rejected (`false`)<br>• Any IPC request from the owner renews its lease (`lease_ms`; 0 uses 5000ms, clamped 100~600000ms); when the owner exits, disconnects, or its lease expires, control automatically returns to the default key process in `AZ_CONTROL` and BLE assist/expert defaults are reinitialized<br>• `NONE` is lowest priority and rejects control writes; an explicit `NONE` request from the owner releases control back to the default key process<br>• Returning control to `AZ_CONTROL` always sets the driver gait control mode (`gait_mode`) to 0 |
+| `ErrorCode request_work_mode_status(WorkMode mode, uint32_t lease_ms = 0)` | Low-level work-mode request interface. It does not log or convert the result to `bool` and returns the daemon `ErrorCode`: `OK` = approved, `MODE_SWITCH_DENIED` = control is owned by another process or the priority is not allowed, `TIMEOUT` = physical link disconnected or daemon timeout, `INVALID_PARAM` = invalid mode/lease, `UNKNOWN` = empty/unknown response; IPC transport failures return their `BodyOsError` code. Useful when callers want to map error codes to their own messages. |
 | `WorkMode get_work_mode() const` | Returns the daemon's current work mode. |
 
 > **⚠️ Safety notice**: When `USER_CONTROL` or `AZ_CONTROL` is requested, the lower layer performs a forced safe stop, disables the motors, and switches gait-control ownership. If the link is unavailable, the daemon rejects the request and returns `false`.
+>
+> **Denial reason helper**: `bodyos::work_mode_denied_reason(ErrorCode)` returns the reason text for a code, and `bodyos::print_work_mode_denied_reason(client, requested, code)` prints the complete hint (both defined in `bodyos/common/errors.hpp`).
 
 ---
 
@@ -46,10 +49,12 @@ Torque, velocity, and position use non-blocking one-way transmission suitable fo
 
 | Interface | Description |
 | :--- | :--- |
-| `void set_motor_enable(bool enable, uint8_t node_mask = 0x0F)` | Requires `USER_CONTROL`. Sends a one-way command up to three times and confirms present nodes using cached status words updated by driver reports. The device type comes from a BLE heartbeat received within 1.5 seconds; an absent heartbeat, unsupported type, or failed confirmation raises an error. When disabling with an unknown device type, the command is still attempted once before reporting the error. `node_mask`: `0x01` left hip, `0x02` right hip, `0x04` left knee, `0x08` right knee; `0x0F` or `0x00` selects all. |
+| `void set_motor_enable(bool enable, uint8_t node_mask = 0x0F)` | Requires `USER_CONTROL`. Sends a one-way command up to three times and confirms present nodes using cached status words updated by driver reports. The device type comes from a valid BLE heartbeat (timeout `max(3000ms, ble_ms*2+500ms)`), and commands are sent only to present nodes; an absent heartbeat, unsupported type, or failed confirmation raises an error. When disabling with an unknown device type, the command is still attempted once before reporting the error. `node_mask`: `0x01` left hip, `0x02` right hip, `0x04` left knee, `0x08` right knee; `0x0F` or `0x00` selects all. |
 | `void set_torque(uint8_t node_mask, const float nm[4])` | Sends torque commands in Nm.<br>**Limit**: `[-2.0, 2.0]`. |
-| `void set_velocity(uint8_t node_mask, const float turn_s[4])` | Sends velocity commands in revolutions per second.<br>**Limit**: `[-40.0, 40.0]`. |
-| `void set_position(uint8_t node_mask, const float turn[4])` | Sends position commands in revolutions.<br>**Limit**: `[-32.0, 32.0]`. |
+| `void set_velocity(uint8_t node_mask, const float turn_s[4])` | **Currently disabled**: always throws `BodyOsError` (`NOT_SUPPORTED`) and sends nothing. Originally sent velocity in revolutions per second. |
+| `void set_position(uint8_t node_mask, const float turn[4])` | **Currently disabled**: always throws `BodyOsError` (`NOT_SUPPORTED`) and sends nothing. Originally sent position in revolutions. |
+
+> **Left/right mirroring**: The motors are mounted symmetrically and all interfaces use the **right side** as the reference. Torque, velocity, and position values for nodes `m0` (left hip, `0x01`) and `m2` (left knee, `0x04`) are sign-inverted by the daemon before they are written into the driver payload, so callers simply supply right-side-reference values. `node_mask = 0x00` (same value for all nodes) is expanded into four per-node entries with their respective signs.
 
 ### Gait and Firmware
 
@@ -71,6 +76,8 @@ std::optional<AllSensors> latest_sensors() const;
 - **Return value**: Returns an `AllSensors` structure snapshot on success, or `std::nullopt` while disconnected or initializing.
 - **Use case**: Suitable for a 1000 Hz main control loop because it reads the latest sensor cache directly from memory without blocking.
 - **Note**: If `link_state == 0`, the physical hardware is offline and the returned data is the last valid snapshot.
+- **Deduplication hint**: `AllSensors::module_seq[ModuleId]` increments each time the daemon accepts a sensor report for that module (index: 1=driver, 2=barometer, 3=IMU, 4=BLE, 5=BMS, 6=leg). Stream snapshots are produced on a fixed cadence, so use the module's `module_seq` entry to detect a new frame (one record per report frame); `stream_seq` is the stream snapshot sequence and increments on every broadcast.
+- **Left/right mirroring**: Motor data uses the **right side** as the reference. For the left motors `motors[0]` (m0 left hip) and `motors[2]` (m2 left knee), the daemon has already sign-inverted `speed`, `angle_deg`, and `current`; `hall`, `bus_voltage`, `temperature`, and `status` keep their raw values.
 
 ---
 

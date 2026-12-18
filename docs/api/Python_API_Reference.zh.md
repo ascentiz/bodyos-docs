@@ -5,7 +5,7 @@
 `bodyos` 包提供零第三方依赖的 Socket 客户端，使用 `ctypes` 解析与 C++ 对应的底层内存结构，并提供增量控制、数据类型和工具类。公开接口总览见[第 10 节](#10)。
 
 ```python
-from bodyos import BodyClient, WorkMode, CsvRecordConfig
+from bodyos import BodyClient, WorkMode, ErrorCode, CsvRecordConfig
 ```
 
 ---
@@ -27,11 +27,14 @@ client = BodyClient(sock_path="/run/bodyos/bodyos.sock",
 
 | 接口签名 | 详细说明 |
 | :--- | :--- |
-| `bool link_is_connected()` | 检查底层物理硬件（如 STM32）是否在线。连续 1.5 秒无数据判定为掉线。 |
-| `bool request_work_mode(mode: WorkMode)` | 申请切换工作模式。<br>• `WorkMode.NONE`: 初始状态<br>• `WorkMode.DATA_COLLECT`: 仅采集（拒绝控制）<br>• `WorkMode.AZ_CONTROL`: AZ设备接管<br>• `WorkMode.USER_CONTROL`: 用户直控 |
+| `bool link_is_connected()` | 检查底层物理硬件（如 STM32）是否在线。各模块超时为 `max(3*配置周期, 1.5秒)`，直控模式下限放宽到 5 秒；当所有期望模块都没有新上报时判定为断开。 |
+| `bool request_work_mode(mode: WorkMode, lease_ms: int = 0)` | 申请切换控制工作模式。数据采集、存储与只读查询在任何模式下都允许多进程/多客户端执行，无需先申请模式；控制接口（助力挡位/模式、专家参数、力控透传）同时仅允许一个进程使用。模式优先级：`USER_CONTROL` > `AZ_CONTROL` > `NONE`；daemon 启动默认进入 `AZ_CONTROL`，控制权初始归属默认按键响应控制进程（物理按键仅在该进程拥有控制权且模式为 `AZ_CONTROL` 时可用）。<br>• 控制权属于默认按键进程时，新进程申请 `AZ_CONTROL`/`USER_CONTROL` 可获得控制权<br>• 控制权属于非默认进程时，其他进程申请一律拒绝（返回 `False`）<br>• owner 任意 IPC 请求续租 lease（`lease_ms`，0 默认 5000ms，限制 100~600000ms）；owner 进程退出、断联或 lease 过期时，控制权自动归还默认按键进程并回退 `AZ_CONTROL`，同时重新初始化 BLE 助力/专家默认参数<br>• `NONE` 最低优先级，控制写入拒绝；当前 owner 显式申请 `NONE` 会释放控制权并归还默认按键进程<br>• 控制权回到 `AZ_CONTROL` 时始终将驱动器步态控制模式（`gait_mode`）置 0 |
+| `ErrorCode request_work_mode_status(mode: WorkMode, lease_ms: int = 0)` | 底层工作模式申请接口，不打印日志、不转换为 `bool`，直接返回 `ErrorCode`：`OK`=申请通过，`MODE_SWITCH_DENIED`=控制权被其他进程占用或优先级不允许，`TIMEOUT`=物理链路断开或 daemon 超时，`INVALID_PARAM`=模式/lease 参数非法，`UNKNOWN`=响应为空/未知；IPC 传输失败返回对应的 `BodyOsError` 错误码。适合调用方按错误码自行解析提示。 |
 | `WorkMode get_work_mode()` | 查询当前守护进程所处的工作模式。 |
 
 > **⚠️ 安全提示**：如果底层物理链路断连（`link_state = 0`），申请切换模式可能会被 daemon 拒绝并返回 `False`。
+>
+> **拒绝原因解析**：`work_mode_denied_reason(code)` 返回错误码对应的原因文本，`print_work_mode_denied_reason(client, requested, code)` 打印完整提示，均从 `bodyos` 导出。
 
 ---
 
@@ -41,10 +44,12 @@ client = BodyClient(sock_path="/run/bodyos/bodyos.sock",
 
 | 接口签名 | 详细说明 |
 | :--- | :--- |
-| `set_motor_enable(enable: bool, node_mask: int = 0x0F)` | 仅限 `USER_CONTROL`。单向发送指令，最多尝试 3 次，通过驱动器自动上报更新的缓存状态字确认实际存在节点。节点由最近 1.5 秒内的 BLE 心跳设备类型确定；心跳无效、设备类型不支持或确认失败时抛出 `BodyOsError`。失能时若无法确定设备类型，仍会尝试发送一次后报错。`node_mask` 的低 4 位分别对应左髋、右髋、左膝、右膝；`0x0F` 或 `0x00` 表示全部。 |
+| `set_motor_enable(enable: bool, node_mask: int = 0x0F)` | 仅限 `USER_CONTROL`。单向发送指令，最多尝试 3 次，通过驱动器自动上报更新的缓存状态字确认实际存在节点。节点由有效的 BLE 心跳设备类型确定（心跳超时 `max(3000ms, ble_ms*2+500ms)`），仅向存在的节点下发；心跳无效、设备类型不支持或确认失败时抛出 `BodyOsError`。失能时若无法确定设备类型，仍会尝试发送一次后报错。`node_mask` 的低 4 位分别对应左髋、右髋、左膝、右膝；`0x0F` 或 `0x00` 表示全部。 |
 | `set_torque(node_mask: int, torques: List[float])` | 下发力矩 (Nm)。<br>**限幅**：`[-2.0, 2.0]`。 |
-| `set_velocity(node_mask: int, speeds: List[float])` | 下发速度 (圈/秒)。<br>**限幅**：`[-40.0, 40.0]`。 |
-| `set_position(node_mask: int, positions: List[float])` | 下发位置 (圈)。<br>**限幅**：`[-32.0, 32.0]`。 |
+| `set_velocity(node_mask: int, speeds: List[float])` | **当前关闭**：直接抛出 `BodyOsError`（code=15，`NOT_SUPPORTED`），不发送任何请求。原语义为下发速度 (圈/秒)。 |
+| `set_position(node_mask: int, positions: List[float])` | **当前关闭**：直接抛出 `BodyOsError`（code=15，`NOT_SUPPORTED`），不发送任何请求。原语义为下发位置 (圈)。 |
+
+> **左右镜像**：电机左右对称安装，接口统一以**右侧**为基准。节点 `m0`（左髋，`0x01`）、`m2`（左膝，`0x04`）的力矩、速度、位置由 daemon 在写入驱动器载荷前取反，调用方按右侧基准传值即可；`node_mask = 0`（所有节点同值）会展开为 4 个节点分别下发。
 
 ### 步态与固件
 | 接口签名 | 详细说明 |
@@ -67,6 +72,8 @@ if sensors and sensors.link_state == 1:
 *   **推流懒加载**：首次调用时，客户端在调用线程中连接推流 Socket，成功后启动后台线程更新缓存。连接或重置推流时该调用可能阻塞，不应假设每次调用都无 I/O。
 *   **断线恢复**：推流断开后，后台接收线程停止；后续调用 `latest_sensors()` 时会尝试重新建立推流连接，而不是后台每秒自动重连。若控制 Socket 也因 daemon 重启而断开，需要关闭旧客户端并重新创建 `BodyClient`；推流恢复不代表控制连接已恢复。
 *   **数据结构**：返回的 `AllSensors` 对象中的 `data` 字段是一个嵌套的 `dataclass`，您可以直接使用 `.data.imu.yaw`、`.data.motors[0].speed` 等符合直觉的属性访问。
+*   **左右镜像**：电机数据统一以**右侧**为基准，左侧电机 `motors[0]`（m0 左髋）与 `motors[2]`（m2 左膝）的 `speed`、`angle_deg`、`current` 已由 daemon 取反；`hall`、`bus_voltage`、`temperature`、`status` 保持原值。
+*   **去重提示**：`AllSensors.module_seq[ModuleId]` 在 daemon 每收到一帧对应模块的有效上报时递增（索引：1=驱动器、2=气压计、3=IMU、4=BLE、5=BMS、6=腿板）；推流快照本身是固定节拍，若要“一个上报帧记一行”，请用对应模块的 `module_seq` 判断新帧（`stream_seq` 是推流快照序号，每推一帧都会递增）。
 
 ---
 
@@ -211,7 +218,7 @@ client.stop_record()
 | 类别 | 公开名称 | 用途 |
 | :--- | :--- | :--- |
 | 客户端与异常 | `BodyClient`、`BodyOsError` | 连接 daemon；异常的 `code` 属性提供错误码。 |
-| 工作模式与配置 | `WorkMode`、`DriverConfigIndex`、`DriverControlMode`、`work_mode_to_string` | 工作模式、驱动器配置及模式名称。 |
+| 工作模式与配置 | `WorkMode`、`ErrorCode`、`DriverConfigIndex`、`DriverControlMode`、`work_mode_to_string` | 工作模式、错误码、驱动器配置及模式名称。 |
 | 传感器与统计 | `AllSensors`、`SensorData`、`ImuData`、`ImuQuaData`、`MotorStatus`、`BaroStatus`、`BmsStatus`、`LegStatus`、`BleHeartStatus`、`CommunicationStats` | 传感器快照和通信统计的数据类型。 |
 | BLE 数据 | `BleAsistSetReqAck`、`BleBoostModeReqAck`、`BleExpertModeReqAck`、`BleExpertModeParamGetAck` | BLE 全量参数和应答的数据类型。 |
 | 录制 | `CsvRecordConfig`、`CsvRecorder` | 配置录制，或直接向录制器提交数据行。 |

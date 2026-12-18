@@ -4,20 +4,21 @@ This guide introduces commonly used network and hardware monitoring tools.
 
 ## CM5 System Information
 
-Run `bodyos-system-info.sh` for a read-only snapshot of CPU, memory, SD/eMMC, PMIC,
+Run `bodyos-system-info.sh` for a read-only snapshot of CPU, RTC, memory, SD/eMMC, PMIC,
 network interfaces, USB and fan information. Temperatures are shown in Celsius.
 Serial numbers, manufacturer IDs,
 temperatures and fan speeds depend on what the hardware, kernel and firmware
-expose. `vcgencmd`, `ip`, `iw`, `nmcli` and `lsusb` are optional; missing tools
-and read failures are reported. Some information may require device access
-permissions. MMC manufacturer information is normally an ID rather than a name,
-and the USB topology may not map directly to physical enclosure ports.
+expose. `vcgencmd`, `ip`, `iw`, `nmcli`, `lsusb`, `hwclock` and `timedatectl` are
+optional; missing tools and read failures are reported. Some information may
+require device access permissions. MMC manufacturer information is normally an ID
+rather than a name, and the USB topology may not map directly to physical
+enclosure ports.
 
 ```bash
 /opt/bodyos/current/bin/bodyos-system-info.sh
 ```
 
-With no options, all sections are shown. Combine `--cpu`, `--memory`,
+With no options, all sections are shown. Combine `--cpu`, `--rtc`, `--memory`,
 `--storage`, `--pmic`, `--network`, `--usb` and `--fan` to select sections.
 Use `--all` for every section or `--help` for help. For example:
 
@@ -131,7 +132,8 @@ The monitor displays:
 
 - Motor status and faults
 - BLE alarm status
-- BMS temperature, pressure, and other system information
+- AZ device system information (BMS/motor temperature, pressure)
+- CM5 host CPU core temperature
 - IPC requests, timeouts, and round-trip latency
 - Stream loss, frame interval, and jitter
 - Link connection status

@@ -7,14 +7,14 @@ This guide explains the five official demos under `bin/` (C++) and `python/examp
 > **📌 General notes**:
 >
 > - Compiled C++ examples are output to the `bin/` directory of the SDK package (installed at `/opt/bodyos/current/bin/`).
-> - Python example sources are installed at `/opt/bodyos/current/share/bodyos/python/examples/`. The `bodyos` package is deployed to `site-packages` by the SDK installer, so `from bodyos import ...` works directly.
+> - Python example sources are installed at `/opt/bodyos/current/python/examples/`. The `bodyos` package is deployed to `site-packages` by the SDK installer, so `from bodyos import ...` works directly.
 > - Before running any control demo, such as assist or motor control, make sure the underlying physical hardware—including the CM5, CAN bus, and control board—is powered on and communicating normally.
 
 ---
 
 ## 1. `sensor_read_record` (Sensor Reading and Asynchronous Recording)
 
-**Purpose**: Demonstrates how to request read-only `DATA_COLLECT` mode, retrieve sensor data at high frequency, and use a background thread to write compressed `.csv.gz` files. This example is suitable for data collection and offline algorithm analysis.
+**Purpose**: Demonstrates how to retrieve sensor data directly (data collection is allowed in every `WorkMode`) and use a background thread to write compressed `.csv.gz` files. This example is suitable for data collection and offline algorithm analysis.
 
 ### Run
 
@@ -23,16 +23,16 @@ This guide explains the five official demos under `bin/` (C++) and `python/examp
 /opt/bodyos/current/bin/sensor_read_record -t 10 -i 100
 
 # Python version
-python3 /opt/bodyos/current/share/bodyos/python/examples/sensor_read_record.py -t 10 -i 100
+python3 /opt/bodyos/current/python/examples/sensor_read_record.py -t 10 -i 100
 ```
 
 - `-t 10`: Exit automatically after 10 seconds.
-- `-i 100`: Record at 100 ms intervals. Internally, `seq` is used to prevent the same frame from being written repeatedly.
+- `-i 100`: Record at 100 ms intervals. Internally, `module_seq[1]` (driver) is used to prevent the same driver frame from being written repeatedly.
 
 ### Core Logic and Safety Mechanisms
 
-1. **Mode request**: The program first requests `DATA_COLLECT`. This is a **read-only mode** in which the lower layer forcibly rejects all motor-enable commands to keep the hardware safe.
-2. **Data deduplication**: The main loop polls every 1 ms, but data is considered new only when `sensors.seq` changes. This prevents the 100 Hz hardware stream from being recorded more than once per frame.
+1. **No mode request needed**: Data collection/read-only queries are allowed in every `WorkMode`; the program does not request a control mode and never sends control or write commands.
+2. **Data deduplication**: The main loop polls every 1 ms, but data is considered new only when `sensors.module_seq[1]` (driver, `az::ModuleId::DRIVER`) changes. The daemon increments each `module_seq[ModuleId]` entry on every received sensor report for that module, independent of the 100 Hz stream snapshot cadence. Other modules can be used the same way: `[2]`=barometer, `[3]`=IMU, `[4]`=BLE, `[5]`=BMS, `[6]`=leg.
 3. **Asynchronous disk writes**: `client.record_sensors(sensors)` only places data into an in-memory queue and returns in microseconds. Disk I/O and Gzip compression run in a background thread, so the acquisition loop is never stalled.
 4. **Graceful exit**: The Python version briefly calls `sleep(500ms)` during shutdown, giving the background Gzip thread time to complete the final `.csv` to `.csv.gz` conversion.
 
@@ -49,7 +49,7 @@ python3 /opt/bodyos/current/share/bodyos/python/examples/sensor_read_record.py -
 /opt/bodyos/current/bin/body_assist_control -m 0 -s 2 -l 50
 
 # Python version
-python3 /opt/bodyos/current/share/bodyos/python/examples/body_assist_control.py -m 0 -s 2 -l 50
+python3 /opt/bodyos/current/python/examples/body_assist_control.py -m 0 -s 2 -l 50
 ```
 
 - `-m` (`mode`): `0` = EASE, `1` = ACC, `2` = TRAIN
@@ -81,7 +81,7 @@ python3 /opt/bodyos/current/share/bodyos/python/examples/body_assist_control.py 
 /opt/bodyos/current/bin/body_expert_control --smooth 50 --base 10
 
 # Python version
-python3 /opt/bodyos/current/share/bodyos/python/examples/body_expert_control.py --smooth 50 --base 10
+python3 /opt/bodyos/current/python/examples/body_expert_control.py --smooth 50 --base 10
 ```
 
 - `-r` (`read`): Read and print the complete expert-parameter set from the cache.
@@ -105,7 +105,7 @@ python3 /opt/bodyos/current/share/bodyos/python/examples/body_expert_control.py 
 /opt/bodyos/current/bin/body_boost_control -m 0
 
 # Python version
-python3 /opt/bodyos/current/share/bodyos/python/examples/body_boost_control.py -m 0
+python3 /opt/bodyos/current/python/examples/body_boost_control.py -m 0
 ```
 
 - `-m` (`mode`): `boost_mode` value; `0` = start executing Boost, `1`.
@@ -130,16 +130,21 @@ python3 /opt/bodyos/current/share/bodyos/python/examples/body_boost_control.py -
 /opt/bodyos/current/bin/direct_motor_control -m 0 -n 0x0F -v 1.0
 
 # Python version
-python3 /opt/bodyos/current/share/bodyos/python/examples/direct_motor_control.py -m 0 -n 0x0F -v 1.0
+python3 /opt/bodyos/current/python/examples/direct_motor_control.py -m 0 -n 0x0F -v 1.0
 ```
 
 - `-m`: `0` = torque, `1` = velocity, `2` = position.
 - `-n`: Node mask; `15` or `0x0F` selects all four motors.
-- `-v`: Target value.
+- `-v`: Target value; defaults to `0.1`. The motors are mounted symmetrically and use the right side as the reference: `m0` (left hip) and `m2` (left knee) are sign-inverted by the daemon before transmission, so one value applied to all four nodes moves the left and right motors in opposite directions.
+- `-t`: Control duration in seconds; defaults to `5.0`.
+- `-c`: Optional CPU affinity, for example `--cpu 2` or `--cpu 2,3` (Linux only).
 - `-r`: Read the current control mode and exit without sending control commands.
+
+The control loop sends torque commands at 500 Hz (2 ms period).
 
 ### Core Logic and Safety Mechanisms
 
-1. **Forced control takeover**: The program first requests `USER_CONTROL` mode, then calls `set_gait_mode(1)` to take control away from the lower-level algorithm. It continues only after **reading the setting back to verify** that control ownership is correct.
-2. **Physical safety limits**: Before a value is passed to the SDK, the example enforces the safety ranges—torque ±2.0 Nm, velocity ±40 revolutions per second, and position ±32 revolutions—and reports the applied limit in the terminal.
-3. **Shutdown**: The examples send zero velocity and request motor disable before returning control. Disable uses one-way transmission but waits for confirmation from the cached driver reports; failures are reported and do not guarantee that the motors stopped. If enabling fails, the examples also attempt to disable the motors.
+1. **Pre-run confirmation**: In non-read-only mode the program displays a safety warning and only continues after the user enters `y`.
+2. **Forced control takeover**: The program first requests `USER_CONTROL` mode (the daemon sets `gait_mode` to 1 during the mode switch), then **reads the setting back to verify** that control ownership is correct before enabling the motors.
+3. **Physical safety limits**: Before a value is passed to the SDK, the example enforces the safety ranges—torque ±2.0 Nm, velocity ±40 revolutions per second, and position ±32 revolutions—and reports the applied limit in the terminal.
+4. **Shutdown**: The examples send zero velocity and request motor disable before returning control. Disable uses one-way transmission but waits for confirmation from the cached driver reports; failures are reported and do not guarantee that the motors stopped. If enabling fails, the examples also attempt to disable the motors.

@@ -30,12 +30,39 @@ BodyOS uses a **daemon + dual client socket** architecture to eliminate resource
 
 ### 2. Integrate a C++ Project
 
-Configure and link the package in `CMakeLists.txt`:
+The SDK is installed to `/opt/bodyos` by default, where `current` is a symlink to the active version directory (for example `v2.0.0`). The installed integration files are:
+
+```text
+/opt/bodyos/current/
+├── include/bodyos/          # Public headers: app/, common/, ipc/, az/az_driver_config.hpp
+├── lib/                     # Static libraries: libbodyos_app.a, libbodyos_az.a, libbodyos_common.a, ...
+└── lib/cmake/bodyos/        # CMake package files: bodyosConfig.cmake, bodyosTargets.cmake
+```
+
+`/opt/bodyos/current` is not one of the default CMake search prefixes, so point CMake at it in one of two ways:
+
+- Pass `CMAKE_PREFIX_PATH` when configuring:
+
+```bash
+cmake -S . -B build -DCMAKE_PREFIX_PATH=/opt/bodyos/current
+cmake --build build
+```
+
+- Or append it before `find_package` in `CMakeLists.txt`:
 
 ```cmake
-find_package(bodyos REQUIRED)
+cmake_minimum_required(VERSION 3.16)
+project(your_app CXX)
+
+set(CMAKE_CXX_STANDARD 17)                        # The SDK uses C++17
+list(APPEND CMAKE_PREFIX_PATH "/opt/bodyos/current")
+
+find_package(bodyos REQUIRED)                     # A minimum version also works: find_package(bodyos 2.0 REQUIRED)
+add_executable(your_app main.cpp)
 target_link_libraries(your_app PRIVATE bodyos::bodyos_app)
 ```
+
+Linking `bodyos::bodyos_app` adds `/opt/bodyos/current/include` to the include path automatically, so plain `#include <bodyos/...>` works without a manual `-I`:
 
 ```cpp
 #include <bodyos/app/client.hpp>
@@ -43,25 +70,45 @@ target_link_libraries(your_app PRIVATE bodyos::bodyos_app)
 
 int main() {
     bodyos::BodyClient client(bodyos::ipc::DEFAULT_SOCK_PATH);
-    client.request_work_mode(bodyos::WorkMode::DATA_COLLECT);
+    // Data collection/read-only queries are allowed in every WorkMode; no mode request needed
     auto sensors = client.latest_sensors();
     // ...
 }
 ```
 
+Notes:
+
+- `bodyosConfig.cmake` checks `Threads`, `ZLIB`, and `libsystemd` (pkg-config), so the build machine needs: `sudo apt install cmake g++ pkg-config zlib1g-dev libsystemd-dev`.
+- Only public headers are shipped (`bodyos/app/{client,ibody,csv_recorder}.hpp`, `bodyos/common/*`, `bodyos/ipc/*`, `bodyos/az/az_driver_config.hpp`); daemon and driver-internal headers are not part of the SDK. See section 10 of the [C++ API Reference](./C++_API_Reference.en.md) for the full list.
+- Without CMake: add `/opt/bodyos/current/include` to the header search path and link `bodyos_app`, `bodyos_az`, `bodyos_driver_canfd`, and `bodyos_common` from `lib/`, plus `-lz` and `-lpthread`.
+- SDK upgrades only switch the `/opt/bodyos/current` symlink, so always reference `current` in your build configuration instead of a hard-coded `vX.Y.Z`.
+- A minimal integration example is `examples/find_package_smoke` in the source repository (`bash verify.sh` on the device runs `cmake -DCMAKE_PREFIX_PATH=/opt/bodyos/current` to verify build, link, and connection).
+- The `examples/` directory in the SDK package (installed at `/opt/bodyos/current/examples/`) includes a standalone `CMakeLists.txt` for building all C++ examples from the package root or `/opt/bodyos/current/`:
+  ```sh
+  cmake -S examples -B build-examples -DCMAKE_PREFIX_PATH=/opt/bodyos/current
+  cmake --build build-examples -j
+  ```
+
 ### 3. Integrate a Python Project
 
-Place `python/bodyos` on your project path, or run `pip install .` directly.
+The SDK installer decrypts the Python SDK on the target and compiles it to `.pyc` files directly into the system `python3` site-packages. There is no source to copy and no third-party dependency (standard library + `ctypes` only).
 
 ```python
-from bodyos import BodyClient, WorkMode
+from bodyos import BodyClient
 
 client = BodyClient()
-client.request_work_mode(WorkMode.DATA_COLLECT)
+# Data collection/read-only queries are allowed in every WorkMode; no mode request needed
 sensors = client.latest_sensors()
 if sensors:
     print(f"IMU Yaw: {sensors.data.imu.yaw}")
 ```
+
+Notes:
+
+- Verify the install location with `python3 -c "import bodyos; print(bodyos.__file__)"`; `from bodyos import ...` works from any directory.
+- The `.pyc` files are compiled by the `python3` available at install time, so keep using that interpreter. Inside a virtual environment, create the venv with `--system-site-packages`, or copy that `bodyos` directory into the venv's site-packages.
+- Example scripts are shipped at `/opt/bodyos/current/python/examples/`, for example `python3 /opt/bodyos/current/python/examples/sensor_read_record.py -t 10 -i 100`.
+- `bodyos-daemon` must be running, and the current user must be able to access `/run/bodyos/bodyos.sock` and `/run/bodyos/bodyos_stream.sock` (`/run/bodyos` is owned by group `bodyos` with mode 0770, so non-root users need to join the `bodyos` group).
 
 ## 📚 Detailed Documentation
 
