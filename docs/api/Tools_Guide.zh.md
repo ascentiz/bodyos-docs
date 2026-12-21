@@ -134,3 +134,75 @@ body_health_monitor --help
 - 链路连接状态
 
 持续监控模式支持掉线提示、自动恢复提示以及 `Ctrl+C` 退出。
+
+## 传感器实时监控客户端
+
+脚本：`sensor_monitor_client.py`
+
+用于连接 CM5 上的 `sensor_monitor_server`（默认端口 5003），实时绘制或打印传感器推流数据。
+客户端解析 `sensor_monitor_server` 转发的二进制 `AllSensors` 数据流，支持 TCP 断开后每秒自动重连。
+
+查看帮助：
+
+```bash
+python3 /opt/bodyos/current/bin/sensor_monitor_client.py --help
+```
+
+基本用法（默认连接 `10.42.0.1:5003`）：
+
+```bash
+python3 /opt/bodyos/current/bin/sensor_monitor_client.py
+# 或显式指定服务器 IP 和端口
+python3 /opt/bodyos/current/bin/sensor_monitor_client.py 192.168.10.1 5003
+```
+
+GUI 曲线模式（需要 `pip install pyqtgraph PyQt5 numpy`）：
+
+```bash
+python3 /opt/bodyos/current/bin/sensor_monitor_client.py 10.42.0.1 5003
+```
+
+多参数模式最多显示最近 30 秒数据（时间轴随数据展开，满 30 秒后滚动），按物理量分区：IMU 姿态、电机转速、电机角度、
+电机电流、BMS 电压/电流，以及温度（电机 0/1、气压计、BMS 环境合并在一张图）。
+其中电机角度和电机电流面板的 Y 轴自动缩放，其余面板使用固定量程。使用 `--rate` 指定期望的推流频率，默认 `100`（Hz）：
+
+```bash
+python3 /opt/bodyos/current/bin/sensor_monitor_client.py 10.42.0.1 5003 --rate 100
+```
+
+单参数模式适合全屏观察某一参数的细微趋势。X 轴最多显示最近 120 秒（2 分钟）窗口，
+时间轴随数据展开，数据满 120 秒后自动清空重新开始；Y 轴按当前数据范围自动缩放，便于观察细节：
+
+```bash
+python3 /opt/bodyos/current/bin/sensor_monitor_client.py 10.42.0.1 5003 --param yaw
+python3 /opt/bodyos/current/bin/sensor_monitor_client.py 10.42.0.1 5003 --param mang
+python3 /opt/bodyos/current/bin/sensor_monitor_client.py 10.42.0.1 5003 --param mcurr
+```
+
+可用的 `--param` 参数：
+
+| 参数 | 说明 |
+| --- | --- |
+| `yaw` / `pitch` / `roll` | IMU 姿态角 |
+| `m0` / `m1` | 电机 0 / 电机 1 转速 |
+| `m0ang` / `m1ang` / `mang` | 单个电机角度 / 两个电机角度同屏对比 |
+| `m0curr` / `m1curr` / `mcurr` | 单个电机电流 / 两个电机电流同屏对比 |
+| `press` | 气压 |
+| `btemp` | 气压计温度 |
+| `bvolt` / `bcurr` | BMS 电压 / 电流 |
+| `etemp` | BMS 环境温度 |
+
+纯终端模式（无 GUI 环境或只需要文本面板时使用），每秒刷新一次完整传感器面板（包含 IMU、气压计、电机、BMS 和 BLE 信息）：
+
+```bash
+python3 /opt/bodyos/current/bin/sensor_monitor_client.py 10.42.0.1 5003 --no-gui
+```
+
+常用说明：
+
+- 运行客户端的主机需要安装 Python 3 和 `numpy`；GUI 模式还需要 `pyqtgraph` 和 `PyQt5`。
+- 当 GUI 依赖不完整导致启动失败时，客户端会提示并自动回退到终端面板模式。
+- 默认连接地址是 CM5 热点地址 `10.42.0.1:5003`；通过有线网络访问时改用 CM5 有线地址（如 `192.168.10.1`）。
+- `--param` 仅用于 GUI 模式，`--no-gui` 终端模式下忽略；传入未知参数时程序会列出可用选项并退出。
+- 服务端由 `sensor-monitor-server.service` 提供，默认随系统运行；服务端绑定地址和端口可在 `/etc/bodyos/sensor-monitor.conf` 中配置。
+- TCP 连接断开后客户端每秒自动重连；按 `Ctrl+C` 退出。

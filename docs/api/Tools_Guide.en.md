@@ -139,3 +139,84 @@ The monitor displays:
 - Link connection status
 
 Continuous mode shows link-loss/recovery notifications and supports `Ctrl+C` to exit.
+
+## Sensor Monitor Client
+
+Script: `sensor_monitor_client.py`
+
+Connects to `sensor_monitor_server` on the CM5 (default port 5003), receives the binary `AllSensors`
+stream, and plots or prints sensor data in real time. The client parses the `AllSensors` stream forwarded
+by `sensor_monitor_server` and automatically retries the TCP connection every second after a disconnect.
+
+Show help:
+
+```bash
+python3 /opt/bodyos/current/bin/sensor_monitor_client.py --help
+```
+
+Basic usage (defaults to `10.42.0.1:5003`):
+
+```bash
+python3 /opt/bodyos/current/bin/sensor_monitor_client.py
+# Or specify the server IP and port explicitly
+python3 /opt/bodyos/current/bin/sensor_monitor_client.py 192.168.10.1 5003
+```
+
+GUI plot mode (requires `pip install pyqtgraph PyQt5 numpy`):
+
+```bash
+python3 /opt/bodyos/current/bin/sensor_monitor_client.py 10.42.0.1 5003
+```
+
+Multi-parameter mode shows up to the last 30 seconds of data (the time axis expands with the data and
+scrolls once 30 seconds are full), grouped by physical quantity: IMU attitude,
+motor speed, motor angle, motor current, BMS voltage/current, and temperature (motor 0/1, barometer,
+and BMS ambient temperatures combined in one plot). The motor angle and motor current panels auto-scale
+their Y axis; the other panels use fixed Y ranges. Use `--rate` to specify the expected stream rate in Hz (default `100`):
+
+```bash
+python3 /opt/bodyos/current/bin/sensor_monitor_client.py 10.42.0.1 5003 --rate 100
+```
+
+Single-parameter mode is useful for focusing on the fine trend of one signal. The X axis shows up to a
+120-second (2-minute) window that expands with the data, and data is cleared and restarted every
+120 seconds; the Y axis auto-scales to the current data range for detail:
+
+```bash
+python3 /opt/bodyos/current/bin/sensor_monitor_client.py 10.42.0.1 5003 --param yaw
+python3 /opt/bodyos/current/bin/sensor_monitor_client.py 10.42.0.1 5003 --param mang
+python3 /opt/bodyos/current/bin/sensor_monitor_client.py 10.42.0.1 5003 --param mcurr
+```
+
+Available `--param` values:
+
+| Parameter | Description |
+| --- | --- |
+| `yaw` / `pitch` / `roll` | IMU attitude angles |
+| `m0` / `m1` | Motor 0 / motor 1 speed |
+| `m0ang` / `m1ang` / `mang` | Single motor angle / both motor angles side by side |
+| `m0curr` / `m1curr` / `mcurr` | Single motor current / both motor currents side by side |
+| `press` | Barometric pressure |
+| `btemp` | Barometer temperature |
+| `bvolt` / `bcurr` | BMS voltage / current |
+| `etemp` | BMS ambient temperature |
+
+Terminal-only mode (for headless environments or a text panel), refreshing the full sensor panel
+(IMU, barometer, motors, BMS, and BLE) once per second:
+
+```bash
+python3 /opt/bodyos/current/bin/sensor_monitor_client.py 10.42.0.1 5003 --no-gui
+```
+
+Notes:
+
+- The client host needs Python 3 and `numpy`; GUI mode additionally needs `pyqtgraph` and `PyQt5`.
+- If GUI dependencies are unavailable and GUI startup fails, the client logs a warning and falls back to
+  terminal panel mode.
+- The default address is the CM5 hotspot endpoint `10.42.0.1:5003`; when using the wired network, use
+  the CM5 wired address (for example, `192.168.10.1`).
+- `--param` applies to GUI mode only and is ignored in `--no-gui` terminal mode; an unknown parameter
+  prints the available options and exits.
+- The server is provided by `sensor-monitor-server.service`; its bind address and port can be configured
+  in `/etc/bodyos/sensor-monitor.conf`.
+- The client reconnects every second after a TCP disconnect; press `Ctrl+C` to exit.
