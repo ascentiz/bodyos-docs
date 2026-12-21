@@ -21,6 +21,11 @@ BodyOS uses a **daemon + dual client socket** architecture to eliminate resource
 - **Asynchronous recording**: Includes a Gzip CSV recorder with a background thread and a bounded queue; data may be dropped when the queue is full.
 - **Hardware-failure fallback**: If the underlying hardware does not respond, the daemon retries automatically (three times by default, with an 800 ms timeout per attempt) and eventually returns a safe default such as `0` to the application, preventing an upper-layer crash.
 
+## 🔌 Power On/Off
+
+- **Power on/off**: The compute box can be powered on and off by applying or removing power. You can also power it off by long-pressing the compute box power button.
+- **Soft shutdown**: The current hardware version does not include a dedicated soft power-off button. Before removing power, run `sudo poweroff` in a Linux terminal to shut down the system cleanly and wait for the system to power off completely. This reduces SD card wear and lowers the risk of filesystem corruption.
+
 ## 🚀 Quick Start
 
 ### 1. One-Click SDK Deployment
