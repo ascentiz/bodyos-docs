@@ -30,6 +30,7 @@ Download an official BodyOS SDK package and review its version, supported platfo
     - [C++ API](api/C++_API_Reference.en.md): Review the lifecycle, control, sensor, configuration, BLE, alarm, and recording interfaces of `BodyClient`.
     - [Python API](api/Python_API_Reference.en.md): Review the Python client's work modes, control, sensor, configuration, BLE, alarm, and recording interfaces.
 - [Integration Libraries (Planned)](api/integration-libraries.md): Future libraries and adapters for integrating third-party sensors and external devices.
+- [Tools Guide](api/Tools_Guide.en.md): Learn about the CM5 system information, Wi-Fi mode switching, health monitor, sensor monitor client, and offline CSV data analysis tools.
 
 ### [Official Examples](api/Examples_Guide.en.md)
 
@@ -48,7 +49,8 @@ Explore four official examples, each available in C++ and Python:
 4. Read the [SDK Developer Guide](api/README.en.md) to understand the runtime architecture and complete deployment.
 5. Under **API Reference**, choose the [C++ API](api/C++_API_Reference.en.md) or [Python API](api/Python_API_Reference.md) for your project language.
 6. When integrating third-party sensors or devices, check the delivery status under [Integration Libraries](api/integration-libraries.md).
-7. Finish with the [Official Examples](api/Examples_Guide.en.md) to build your first working program.
+7. For system information, network switching, monitoring, or data analysis tools, see the [Tools Guide](api/Tools_Guide.en.md).
+8. Finish with the [Official Examples](api/Examples_Guide.en.md) to build your first working program.
 
 ## Current Documentation Scope
 

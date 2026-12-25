@@ -30,6 +30,7 @@ NAV_SOURCES = (
     "api/C++_API_Reference.md",
     "api/Python_API_Reference.md",
     "api/integration-libraries.md",
+    "api/Tools_Guide.md",
     "api/Examples_Guide.md",
 )
 
@@ -338,7 +339,7 @@ def main() -> int:
             print(f"- {item}")
         return 1
 
-    print("Documentation checks passed: 22 bilingual pages, links, anchors, and search scope are valid.")
+    print(f"Documentation checks passed: {len(PUBLISHED_SOURCES)} bilingual pages, links, anchors, and search scope are valid.")
     return 0
 
 

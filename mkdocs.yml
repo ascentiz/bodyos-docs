@@ -125,6 +125,7 @@ nav:
           - C++ API: api/C++_API_Reference.md
           - Python API: api/Python_API_Reference.md
       - Integration Libraries (Planned): api/integration-libraries.md
+      - Tools Guide: api/Tools_Guide.md
   - Official Examples: api/Examples_Guide.md
 
 copyright: Copyright &copy; 2026 Ascentiz
