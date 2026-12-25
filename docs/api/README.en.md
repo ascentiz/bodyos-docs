@@ -84,7 +84,7 @@ int main() {
 Notes:
 
 - `bodyosConfig.cmake` checks `Threads`, `ZLIB`, and `libsystemd` (pkg-config), so the build machine needs: `sudo apt install cmake g++ pkg-config zlib1g-dev libsystemd-dev`.
-- Only public headers are shipped (`bodyos/app/{client,ibody,csv_recorder}.hpp`, `bodyos/common/*`, `bodyos/ipc/*`, `bodyos/az/az_driver_config.hpp`); daemon and driver-internal headers are not part of the SDK. See section 10 of the [C++ API Reference](./C++_API_Reference.en.md) for the full list.
+- Only public headers are shipped (`bodyos/app/{client,ibody,csv_recorder}.hpp`, `bodyos/common/{alarms,boost_start_check,communication_shm,errors,logger,motor_status,types}.hpp`, `bodyos/ipc/ipc_protocol.hpp`, `bodyos/az/az_driver_config.hpp`); daemon, driver-internal, and daemon-internal safety/LED headers are not part of the SDK. See section 10 of the [C++ API Reference](./C++_API_Reference.en.md) for the full list.
 - Without CMake: add `/opt/bodyos/current/include` to the header search path and link `bodyos_app`, `bodyos_az`, `bodyos_driver_canfd`, and `bodyos_common` from `lib/`, plus `-lz` and `-lpthread`.
 - SDK upgrades only switch the `/opt/bodyos/current` symlink, so always reference `current` in your build configuration instead of a hard-coded `vX.Y.Z`.
 - A minimal integration example is `examples/find_package_smoke` in the source repository (`bash verify.sh` on the device runs `cmake -DCMAKE_PREFIX_PATH=/opt/bodyos/current` to verify build, link, and connection).

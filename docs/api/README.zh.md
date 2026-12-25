@@ -81,7 +81,7 @@ int main() {
 注意事项：
 
 * `bodyosConfig.cmake` 会检查 `Threads`、`ZLIB` 与 `libsystemd`（pkg-config），构建机需先安装：`sudo apt install cmake g++ pkg-config zlib1g-dev libsystemd-dev`。
-* SDK 只发布公开头文件（`bodyos/app/{client,ibody,csv_recorder}.hpp`、`bodyos/common/*`、`bodyos/ipc/*`、`bodyos/az/az_driver_config.hpp`），daemon 与驱动层的内部头文件不随包发布，完整清单见 [C++ API 完整参考](./C++_API_Reference.zh.md) 第 10 节。
+* SDK 只发布公开头文件（`bodyos/app/{client,ibody,csv_recorder}.hpp`、`bodyos/common/{alarms,boost_start_check,communication_shm,errors,logger,motor_status,types}.hpp`、`bodyos/ipc/ipc_protocol.hpp`、`bodyos/az/az_driver_config.hpp`），daemon、驱动层以及 daemon 内部安全/LED 逻辑头文件不随包发布，完整清单见 [C++ API 完整参考](./C++_API_Reference.zh.md) 第 10 节。
 * 不使用 CMake 的工程：把 `/opt/bodyos/current/include` 加入头文件搜索路径，并链接 `lib/` 下的 `bodyos_app`、`bodyos_az`、`bodyos_driver_canfd`、`bodyos_common` 及 `-lz`、`-lpthread`。
 * SDK 升级只切换 `/opt/bodyos/current` 软链，构建配置里请始终使用 `current`，不要硬编码 `vX.Y.Z`。
 * 最小接入示例见源码仓库的 `examples/find_package_smoke`（设备上 `bash verify.sh` 即执行 `cmake -DCMAKE_PREFIX_PATH=/opt/bodyos/current` 验证编译、链接与连接）。
