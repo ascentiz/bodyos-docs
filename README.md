@@ -4,11 +4,12 @@
 
 ## 内容基线
 
-SDK 接口、示例与部署以开发团队提供的五份中文 Markdown 文档为正式技术来源：
+SDK 接口、示例与部署以开发团队提供的六份中文 Markdown 文档为正式技术来源：
 
 - `docs/api/README.zh.md`：SDK 开发者手册
 - `docs/api/C++_API_Reference.zh.md`：C++ API
 - `docs/api/Python_API_Reference.zh.md`：Python API
+- `docs/api/Tools_Guide.zh.md`：系统信息、网络切换、监控与数据分析工具
 - `docs/api/Examples_Guide.zh.md`：官方示例
 - `docs/api/Packaging.zh.md`：SDK 部署、升级、回滚与卸载
 
@@ -38,6 +39,7 @@ Exo Belt 与 B-core Pi 1 页面只发布已确认的系统定位；未知尺寸�
      - C++ API
      - Python API
    - Integration Libraries（规划中）
+   - Tools Guide
 5. 官方示例
 
 所有正式页面都同时使用 `.zh.md` 与 `.en.md` 后缀。构建系统采用语言后缀结构，英文为默认语言，中文发布在 `/zh/`，页面间通过“中 / EN”切换。
@@ -60,7 +62,7 @@ mkdocs build --strict
 python scripts/check_docs.py
 ```
 
-`check_docs.py` 会检查 22 个中英文正式页面、站内链接、锚点、搜索索引以及旧目录是否被排除。
+`check_docs.py` 会检查 24 个中英文正式页面、站内链接、锚点、搜索索引以及旧目录是否被排除。
 
 ## 发布
 
