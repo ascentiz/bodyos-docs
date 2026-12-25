@@ -28,6 +28,7 @@ client = BodyClient(sock_path="/run/bodyos/bodyos.sock",
 | 接口签名 | 详细说明 |
 | :--- | :--- |
 | `bool link_is_connected()` | 检查底层物理硬件（如 STM32）是否在线。各模块超时为 `max(3*配置周期, 1.5秒)`，直控模式下限放宽到 5 秒；当所有期望模块都没有新上报时判定为断开。 |
+| `str get_device_model()` | 从 BLE 心跳的 `device_type` 获取设备型号名称，例如 `KIT_AZHL_AZHR`；内部读取本地传感器缓存（首次调用会自动启动推流），未收到有效数据或设备类型未知时返回 `UNKNOWN_BLE_DEV_TYPE`。 |
 | `bool request_work_mode(mode: WorkMode, lease_ms: int = 0)` | 申请切换控制工作模式。数据采集、存储与只读查询在任何模式下都允许多进程/多客户端执行，无需先申请模式；控制接口（助力挡位/模式、专家参数、力控透传）同时仅允许一个进程使用。模式优先级：`USER_CONTROL` > `AZ_CONTROL` > `NONE`；daemon 启动默认进入 `AZ_CONTROL`，控制权初始归属默认按键响应控制进程（物理按键仅在该进程拥有控制权且模式为 `AZ_CONTROL` 时可用）。<br>• 控制权属于默认按键进程时，新进程申请 `AZ_CONTROL`/`USER_CONTROL` 可获得控制权<br>• 控制权属于非默认进程时，其他进程申请一律拒绝（返回 `False`）<br>• owner 任意 IPC 请求续租 lease（`lease_ms`，0 默认 5000ms，限制 100~600000ms）；owner 进程退出、断联或 lease 过期时，控制权自动归还默认按键进程并回退 `AZ_CONTROL`，同时重新初始化 BLE 助力/专家默认参数<br>• `NONE` 最低优先级，控制写入拒绝；当前 owner 显式申请 `NONE` 会释放控制权并归还默认按键进程<br>• 控制权回到 `AZ_CONTROL` 时始终将驱动器步态控制模式（`gait_mode`）置 0 |
 | `ErrorCode request_work_mode_status(mode: WorkMode, lease_ms: int = 0)` | 底层工作模式申请接口，不打印日志、不转换为 `bool`，直接返回 `ErrorCode`：`OK`=申请通过，`MODE_SWITCH_DENIED`=控制权被其他进程占用或优先级不允许，`TIMEOUT`=物理链路断开或 daemon 超时，`INVALID_PARAM`=模式/lease 参数非法，`UNKNOWN`=响应为空/未知；IPC 传输失败返回对应的 `BodyOsError` 错误码。适合调用方按错误码自行解析提示。 |
 | `WorkMode get_work_mode()` | 查询当前守护进程所处的工作模式。 |
