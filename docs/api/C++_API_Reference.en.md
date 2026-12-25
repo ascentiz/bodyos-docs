@@ -36,8 +36,9 @@ BodyClient(const std::string& sock_path, const std::string& stream_sock_path);
 | `bool request_work_mode(WorkMode mode, uint32_t lease_ms = 0)` | Requests a control work-mode change. Data collection, storage, and read-only queries are allowed for multiple processes/clients in every mode without a mode request; control interfaces (assist level/mode, expert parameters, force-control passthrough) are usable by only one process at a time. Priority: `USER_CONTROL` > `AZ_CONTROL` > `NONE`; the daemon starts in `AZ_CONTROL` with control initially owned by the default key-response control process (physical keys work only when that process owns control in `AZ_CONTROL`).<br>• While the default key process owns control, a new process requesting `AZ_CONTROL`/`USER_CONTROL` is granted ownership<br>• While a non-default process owns control, requests from other processes are rejected (`false`)<br>• Any IPC request from the owner renews its lease (`lease_ms`; 0 uses 5000ms, clamped 100~600000ms); when the owner exits, disconnects, or its lease expires, control automatically returns to the default key process in `AZ_CONTROL` and BLE assist/expert defaults are reinitialized<br>• `NONE` is lowest priority and rejects control writes; an explicit `NONE` request from the owner releases control back to the default key process<br>• Returning control to `AZ_CONTROL` always sets the driver gait control mode (`gait_mode`) to 0 |
 | `ErrorCode request_work_mode_status(WorkMode mode, uint32_t lease_ms = 0)` | Low-level work-mode request interface. It does not log or convert the result to `bool` and returns the daemon `ErrorCode`: `OK` = approved, `MODE_SWITCH_DENIED` = control is owned by another process or the priority is not allowed, `TIMEOUT` = physical link disconnected or daemon timeout, `INVALID_PARAM` = invalid mode/lease, `UNKNOWN` = empty/unknown response; IPC transport failures return their `BodyOsError` code. Useful when callers want to map error codes to their own messages. |
 | `WorkMode get_work_mode() const` | Returns the daemon's current work mode. |
+| `std::optional<DirectControlStatus> get_direct_control_status() const` | Read-only direct-control status query (does not change ownership; like any IPC request, a call from the current owner renews its lease): current `WorkMode`, link state, whether `USER_CONTROL` is still active, the latest exit reason/sequence (`exit_reason`/`exit_seq`), and the latest torque-clamp/angle-limit/speed-limit masks. Poll every 200ms in high-rate torque loops to detect daemon safety exits; returns `std::nullopt` when the daemon is unreachable. |
 
-> **⚠️ Safety notice**: When `USER_CONTROL` or `AZ_CONTROL` is requested, the lower layer performs a forced safe stop, disables the motors, and switches gait-control ownership. If the link is unavailable, the daemon rejects the request and returns `false`.
+> **⚠️ Safety notice**: When `USER_CONTROL` or `AZ_CONTROL` is requested, the lower layer performs a forced safe stop, disables the motors, and switches gait-control ownership. If the link is unavailable, the daemon rejects the request and returns `false`. During `USER_CONTROL`, driver alarms, over-temperature, communication disconnect/timeout, or a stalled torque-command watchdog make the daemon output zero torque and exit direct control automatically; the mode request and enable flow must then be repeated.
 >
 > **Denial reason helper**: `bodyos::work_mode_denied_reason(ErrorCode)` returns the reason text for a code, and `bodyos::print_work_mode_denied_reason(client, requested, code)` prints the complete hint (both defined in `bodyos/common/errors.hpp`).
 
@@ -50,7 +51,7 @@ Torque, velocity, and position use non-blocking one-way transmission suitable fo
 | Interface | Description |
 | :--- | :--- |
 | `void set_motor_enable(bool enable, uint8_t node_mask = 0x0F)` | Requires `USER_CONTROL`. Sends a one-way command up to three times and confirms present nodes using cached status words updated by driver reports. The device type comes from a valid BLE heartbeat (timeout `max(3000ms, ble_ms*2+500ms)`), and commands are sent only to present nodes; an absent heartbeat, unsupported type, or failed confirmation raises an error. When disabling with an unknown device type, the command is still attempted once before reporting the error. `node_mask`: `0x01` left hip, `0x02` right hip, `0x04` left knee, `0x08` right knee; `0x0F` or `0x00` selects all. |
-| `void set_torque(uint8_t node_mask, const float nm[4])` | Sends torque commands in Nm.<br>**Limit**: `[-2.0, 2.0]`. |
+| `void set_torque(uint8_t node_mask, const float nm[4])` | Sends torque commands in Nm.<br>**SDK limit**: `[-2.0, 2.0]`; the daemon also clamps to the hardware profile's `direct_control.max_torque_nm` and rejects NaN/Inf.<br>**Direct-control protection**: if a joint angle leaves `[-40, 112.5]°` or its speed exceeds the direct-control speed limit, that joint's output is forced to 0; driver alarms, over-temperature, communication disconnect/timeout, or a stalled torque command stream send zero output and exit `USER_CONTROL` automatically, requiring the mode request/enable flow to be repeated. |
 | `void set_velocity(uint8_t node_mask, const float turn_s[4])` | **Currently disabled**: always throws `BodyOsError` (`NOT_SUPPORTED`) and sends nothing. Originally sent velocity in revolutions per second. |
 | `void set_position(uint8_t node_mask, const float turn[4])` | **Currently disabled**: always throws `BodyOsError` (`NOT_SUPPORTED`) and sends nothing. Originally sent position in revolutions. |
 
@@ -130,6 +131,7 @@ These low-level pass-through interfaces are not recommended unless you understan
 | :--- | :--- |
 | `std::optional<BleAsistSetReqAck> fetch_ble_assist_status()` | Reads the current cached assist-setting status without triggering a lower-level CAN transaction. |
 | `std::optional<BleAsistSetReqAck> fetch_ble_boost_status()` | Reads the current cached Boost-setting status without triggering a lower-level CAN transaction. |
+| `std::optional<BoostStartCheck> check_boost_start_conditions() const` | Checks Boost start conditions from the latest sensor cache (not in Boost mode, EASE/ACC, level > 80%, battery > 50%, heartbeat `alarm0 == 0`, cooldown > 60s) and returns per-condition results with current values; returns `std::nullopt` when no cache is available. The pure function `evaluate_boost_start_conditions(const AllSensors&)` can also be used directly with an existing snapshot. |
 | `std::optional<BleAsistSetReqAck> fetch_ble_expert_status()` | Reads the current cached expert-mode status without triggering a lower-level CAN transaction. |
 
 ---
@@ -155,16 +157,16 @@ client.reset_communication_stats();
 ```
 
 `CommunicationStats` provides synchronous IPC round-trip time, timeout counts,
-stream-frame sequence loss, stream interval jitter and the latest link state.
-It does not add fields to the hardware protocol.
+stream-frame sequence loss, stream interval jitter, per-sensor-module report
+statistics and the latest link state. It does not add fields to the hardware protocol.
 
 Statistics are maintained at two levels:
 
 - Synchronous IPC request and timeout counts are aggregated by the daemon and
   published through POSIX shared memory. All SDK processes using the same
   daemon observe the same snapshot.
-- IPC RTT, received stream frames, stream loss and stream jitter are maintained
-  locally by each SDK client process.
+- IPC RTT, received stream frames, stream loss, stream jitter and per-module
+  report statistics are maintained locally by each SDK client process.
 
 The shared snapshot uses `/bodyos_communication_stats`; set
 `BODYOS_COMM_SHM_PATH` to use another segment name. Reads use a seqlock and
@@ -188,6 +190,7 @@ It is not an exact physical CAN/SPI/serial link-loss measurement.
 | `stream_interval_jitter_avg_us` | Average adjacent interval jitter in microseconds. |
 | `stream_interval_jitter_p95_us` | P95 adjacent interval jitter in microseconds. |
 | `link_connected` | Latest stream snapshot link state. |
+| `module_stats[8]` | Per-module report statistics indexed by `az::ModuleId`: `reports`, `rate_hz`, `interval_avg_us`, `interval_jitter_avg_us`, `interval_max_us`, `last_age_ms`, `seen`, derived from `AllSensors::module_seq` changes. |
 
 `reset_communication_stats()` clears the client's local RTT and stream-receive
 statistics and restarts the local stream sequence baseline. It does not reset
@@ -224,7 +227,7 @@ All headers are installed under `<prefix>/include/bodyos/`. Linking `bodyos::bod
 
 | Header | Main contents | When to use |
 | :--- | :--- | :--- |
-| `bodyos/common/types.hpp` | Sensor structures `AllSensors`, `SensorData`, `MotorStatus`, `ImuData`, `ImuQuaData`, `BaroStatus`, `BmsStatus`, `LegStatus`; BLE structures `BleHeartStatus`, `BleAsistSetReqAck`, `BleBoostModeReqAck`, `BleExpertModeReqAck`, `BleExpertModeParamGetAck`; `WorkMode` and `work_mode_to_string()`; `CommunicationStats`; `LINK_TIMEOUT_MS` | Reading sensor data, setting work mode, BLE control |
+| `bodyos/common/types.hpp` | Sensor structures `AllSensors`, `SensorData`, `MotorStatus`, `ImuData`, `ImuQuaData`, `BaroStatus`, `BmsStatus`, `LegStatus`; BLE structures `BleHeartStatus`, `BleAsistSetReqAck`, `BleBoostModeReqAck`, `BleExpertModeReqAck`, `BleExpertModeParamGetAck`; `WorkMode` and `work_mode_to_string()`; `CommunicationStats`; `DirectControlStatus` and `DirectControlExitReason`; `LINK_TIMEOUT_MS` | Reading sensor data, setting work mode, BLE control, direct-control status query |
 | `bodyos/az/az_driver_config.hpp` | `DriverControlMode`, `DriverConfigIndex`, `get_config_map()`, node masks `NODE_HIP_LEFT`, `NODE_HIP_RIGHT`, `NODE_KNEE_LEFT`, `NODE_KNEE_RIGHT`, `NODE_ALL` | Motor configuration read/write (Section 5) and `node_mask` arguments |
 | `bodyos/common/errors.hpp` | `ErrorCode` and the `BodyOsError` exception (`code()` returns the error code) | Catching exceptions thrown by the interfaces |
 | `bodyos/common/alarms.hpp` | Alarm bits in `bodyos::alarms` (for example `LEFT_HIP_CAN_COMMUNICATION_ERROR`), `CRITICAL_MASK`, `to_string()`, `has_critical_alarm()` | Decoding `get_ble_alarms()` and `BleHeartStatus::alarm0` yourself |

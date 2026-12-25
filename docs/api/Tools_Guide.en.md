@@ -108,7 +108,7 @@ Notes:
 
 Program: `body_health_monitor`
 
-View hardware status, BLE alarms, and communication quality.
+View hardware status, BLE alarms, and communication quality (IPC, stream, and per-sensor-module report rate/interval/jitter/age for Driver/Barometer/IMU/BLE/BMS/Leg).
 
 Print one snapshot and exit:
 
@@ -220,3 +220,53 @@ Notes:
 - The server is provided by `sensor-monitor-server.service`; its bind address and port can be configured
   in `/etc/bodyos/sensor-monitor.conf`.
 - The client reconnects every second after a TCP disconnect; press `Ctrl+C` to exit.
+
+## Offline CSV Data Analysis GUI
+
+Script: `csv_plot_client.py`
+
+Analyzes CSV files recorded by `sensor_read_record` offline (supports `.csv` and `.csv.gz`) without a device or daemon.
+It requires Python 3, `numpy`, `PyQt5`, and `pyqtgraph`, plus a graphical desktop or X11 forwarding:
+
+```bash
+pip install numpy PyQt5 pyqtgraph
+```
+
+Show help:
+
+```bash
+python3 /opt/bodyos/current/bin/csv_plot_client.py --help
+```
+
+Basic usage (opens a file picker when no file is given):
+
+```bash
+python3 /opt/bodyos/current/bin/csv_plot_client.py
+# Or specify a CSV / CSV.GZ file
+python3 /opt/bodyos/current/bin/csv_plot_client.py record.csv
+python3 /opt/bodyos/current/bin/csv_plot_client.py record.csv.gz
+```
+
+Pre-select fields at startup (`--column` for the primary field and `--compare` for the comparison field; up to 2 fields):
+
+```bash
+python3 /opt/bodyos/current/bin/csv_plot_client.py record.csv --column imu_yaw --compare m0_spd
+python3 /opt/bodyos/current/bin/csv_plot_client.py record.csv.gz --column baro_press --compare bms_v
+```
+
+GUI features:
+
+- Search fields on the left (for example `m0_`, `imu_`, `bms_`) and check 1–2 fields; checking a third field automatically unchecks the earliest one.
+- Curve colors are fixed per sensor/motor group; the same group uses the same color, and when both selected fields share a group the second is dashed.
+- When the two fields differ greatly in value range or are clearly offset, the plot automatically uses left/right dual Y axes; the dropdown can select Auto / Single Y axis / Force dual Y axis.
+- Scroll wheel zoom, left-drag pan, double-click or the “重置视图 (Auto Range)” button to reset the view.
+- The left statistics panel shows the selected fields' sample count, min, max, average, and latest value; invalid values (NaN) are ignored.
+- The X axis uses `timestamp_us` from the CSV (seconds relative to the first row) when available, otherwise the row index.
+- `m2_ts` is displayed as milliseconds relative to the first frame by default, with optional filtering of isolated bad-frame jumps that differ from both neighbors by more than 200ms; derived fields `m2_ts_delta_ms`, `m2_ts_delta_err_ms`, and `m2_ts_drift_ms` are also added to inspect the debug timestamp trend.
+
+Common CSV field examples: `imu_yaw`, `m0_spd`, `m0_ang`, `m0_curr`, `baro_press`, `bms_v`, `bms_curr`, `ble_level`, etc.
+
+Notes:
+
+- This is an offline GUI analysis tool with no terminal fallback; it fails to start without a graphical environment.
+- Recording files can be generated with `sensor_read_record` (see the Examples Guide).

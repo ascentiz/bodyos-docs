@@ -38,8 +38,9 @@ The script reports only missing items and checks:
 For missing Debian packages, the script prints an `apt install` command with the exact packages.
 
 ## First-Time Installation
+The `0x` plus 8 hexadecimal digits at the end of the SDK package name are the Adler-32 checksum of the tar.gz file:
 ```bash
-tar xzf bodyos-sdk-v2.0.0.tar.gz
+tar xzf bodyos-sdk-v2.0.0-0x1a2b3c4d.tar.gz
 cd bodyos-sdk-2.0.0
 sudo ./bodyos_sdk_install.sh
 ```
@@ -73,8 +74,9 @@ files and `current` are retained for troubleshooting. Check `journalctl -u bodyo
 
 ## Upgrade
 ```bash
-sudo ./bodyos_sdk_upgrade.sh bodyos-sdk-v2.1.0.tar.gz
+sudo ./bodyos_sdk_upgrade.sh bodyos-sdk-v2.1.0-0x1a2b3c4d.tar.gz
 ```
+The upgrade script parses the Adler-32 checksum from the package filename and verifies the tar.gz file; it refuses to upgrade if the checksum is missing or does not match.
 The upgrade script automatically performs the following steps: extract the package → build the Python SDK → compare the systemd configuration → stop old services and residual processes → atomically switch the symlink → restart the service → roll back on failure → remove old versions.
 The upgrade bounds `systemctl stop` with a timeout and, before switching, scans the deploy directory,
 `bodyos-daemon`, `sensor_monitor_server`, and old service `MainPID`s, sending `SIGTERM` and escalating to

@@ -101,21 +101,33 @@ python3 /opt/bodyos/current/python/examples/body_expert_control.py --smooth 50 -
 ### Run
 
 ```bash
-# C++ version: start executing Boost
-/opt/bodyos/current/bin/body_boost_control -m 0
+# C++ version: start Boost
+/opt/bodyos/current/bin/body_boost_control --start
+
+# C++ version: stop Boost
+/opt/bodyos/current/bin/body_boost_control --stop
+
+# C++ version: check Boost start conditions
+/opt/bodyos/current/bin/body_boost_control --check
 
 # Python version
-python3 /opt/bodyos/current/python/examples/body_boost_control.py -m 0
+python3 /opt/bodyos/current/python/examples/body_boost_control.py --start
+python3 /opt/bodyos/current/python/examples/body_boost_control.py --stop
+python3 /opt/bodyos/current/python/examples/body_boost_control.py --check
 ```
 
-- `-m` (`mode`): `boost_mode` value; `0` = start executing Boost, `1`.
+- `--start`: Start Boost (send `boost_mode=0`).
+- `--stop`: Stop Boost (send `boost_mode=1`).
+- `-c, --check`: Check Boost start conditions and print each result.
 - `-r` (`read`): Read the current Boost status from the cache and exit without writing changes.
+- If `--start` does not observe `turbo_mode=1` within 2 seconds, the example prints the unmet start conditions.
 
 ### Core Logic and Safety Mechanisms
 
 1. **Control ownership**: Before writing, the program requests `AZ_CONTROL` and checks `gait_mode`. If the value is not `0`, it switches modes and **reads the value back for verification**.
 2. **Incremental update**: `update_ble_boost` first synchronizes the heartbeat as a baseline and changes only `boost_mode`.
-3. **One-way send**: The request is sent without waiting for a reply. The example only reports that the request was sent; this does not mean the device has confirmed it.
+3. **Start condition check**: `--check` calls the SDK interface `BodyClient::check_boost_start_conditions()` and verifies each condition: not already in Boost mode (`turbo_mode == 0`), assist mode is EASE or ACC, assist level `> 80%`, battery `> 50%`, heartbeat error code clear (`alarm0 == 0`), and cooldown `> 60s` (`turbo_time > 60`).
+4. **Asynchronous send**: The request is sent without waiting for a reply. The example waits for the heartbeat to confirm the final `turbo_mode`; if the change is not observed, it prints the condition check to help diagnose the cause.
 
 ---
 
@@ -137,14 +149,15 @@ python3 /opt/bodyos/current/python/examples/direct_motor_control.py -m 0 -n 0x0F
 - `-n`: Node mask; `15` or `0x0F` selects all four motors.
 - `-v`: Target value; defaults to `0.1`. The motors are mounted symmetrically and use the right side as the reference: `m0` (left hip) and `m2` (left knee) are sign-inverted by the daemon before transmission, so one value applied to all four nodes moves the left and right motors in opposite directions.
 - `-t`: Control duration in seconds; defaults to `5.0`.
+- `-f`: Control frequency in Hz; defaults to `100`, range `100-500` (for example `-f 250`).
 - `-c`: Optional CPU affinity, for example `--cpu 2` or `--cpu 2,3` (Linux only).
 - `-r`: Read the current control mode and exit without sending control commands.
 
-The control loop sends torque commands at 500 Hz (2 ms period).
+The control loop sends torque commands at 100 Hz (10 ms period) by default (adjustable with `-f/--freq`, range 100-500 Hz) and polls `get_direct_control_status()` every 200 ms to check that the daemon is still in `USER_CONTROL` and the link is online; if the daemon exits due to safety protection, the loop stops immediately and prints the exit reason and clamp/limit masks.
 
 ### Core Logic and Safety Mechanisms
 
 1. **Pre-run confirmation**: In non-read-only mode the program displays a safety warning and only continues after the user enters `y`.
 2. **Forced control takeover**: The program first requests `USER_CONTROL` mode (the daemon sets `gait_mode` to 1 during the mode switch), then **reads the setting back to verify** that control ownership is correct before enabling the motors.
-3. **Physical safety limits**: Before a value is passed to the SDK, the example enforces the safety ranges—torque ±2.0 Nm, velocity ±40 revolutions per second, and position ±32 revolutions—and reports the applied limit in the terminal.
+3. **Physical safety limits**: Before a value is passed to the SDK, the example enforces the safety ranges—torque ±2.0 Nm, velocity ±40 revolutions per second, and position ±32 revolutions—and reports the applied limit in the terminal. The daemon also clamps torque using the hardware profile's `direct_control` limits; when a joint angle leaves `[-40, 112.5]°` or its speed exceeds the limit, that joint's output is forced to 0; driver alarms, over-temperature, communication disconnect/timeout, or a torque-command watchdog timeout zero the output and exit `USER_CONTROL`, requiring the open flow to be repeated.
 4. **Shutdown**: The examples send zero velocity and request motor disable before returning control. Disable uses one-way transmission but waits for confirmation from the cached driver reports; failures are reported and do not guarantee that the motors stopped. If enabling fails, the examples also attempt to disable the motors.

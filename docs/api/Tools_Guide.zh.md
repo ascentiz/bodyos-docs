@@ -103,7 +103,7 @@ nmcli -f GENERAL.STATE,GENERAL.REASON,GENERAL.CONNECTION,IP4.ADDRESS device show
 
 程序：`body_health_monitor`
 
-用于查看机器人硬件状态、BLE 报警和通信质量。
+用于查看机器人硬件状态、BLE 报警和通信质量（IPC、推流及 Driver/Barometer/IMU/BLE/BMS/Leg 各传感器模块上报速率/间隔/抖动/数据年龄）。
 
 打印一次快照并退出：
 
@@ -206,3 +206,54 @@ python3 /opt/bodyos/current/bin/sensor_monitor_client.py 10.42.0.1 5003 --no-gui
 - `--param` 仅用于 GUI 模式，`--no-gui` 终端模式下忽略；传入未知参数时程序会列出可用选项并退出。
 - 服务端由 `sensor-monitor-server.service` 提供，默认随系统运行；服务端绑定地址和端口可在 `/etc/bodyos/sensor-monitor.conf` 中配置。
 - TCP 连接断开后客户端每秒自动重连；按 `Ctrl+C` 退出。
+
+## 离线 CSV 数据分析 GUI
+
+脚本：`csv_plot_client.py`
+
+用于离线分析 `sensor_read_record` 录制的 CSV 数据（支持 `.csv` 和 `.csv.gz`），不连接设备或 daemon。
+需要 Python 3、`numpy`、`PyQt5` 和 `pyqtgraph`，并需要可用的图形桌面或 X11 转发：
+
+```bash
+pip install numpy PyQt5 pyqtgraph
+```
+
+查看帮助：
+
+```bash
+python3 /opt/bodyos/current/bin/csv_plot_client.py --help
+```
+
+基本用法（不传文件时打开文件选择框）：
+
+```bash
+python3 /opt/bodyos/current/bin/csv_plot_client.py
+# 或直接指定 CSV / CSV.GZ 文件
+python3 /opt/bodyos/current/bin/csv_plot_client.py record.csv
+python3 /opt/bodyos/current/bin/csv_plot_client.py record.csv.gz
+```
+
+启动时预选字段（`--column` 为主字段，`--compare` 为对照字段，最多同时显示 2 项）：
+
+```bash
+python3 /opt/bodyos/current/bin/csv_plot_client.py record.csv --column imu_yaw --compare m0_spd
+python3 /opt/bodyos/current/bin/csv_plot_client.py record.csv.gz --column baro_press --compare bms_v
+```
+
+界面功能：
+
+- 左侧可按字段名搜索（如 `m0_`、`imu_`、`bms_`）并勾选 1~2 个字段；勾选第 3 项时自动取消最早的一项。
+- 曲线颜色按传感器/电机分组固定：同一电机或同一传感器的字段同色；两项同组时第二项用虚线区分。
+- 两项数值量级/区间差异较大时自动使用左右双 Y 轴；左侧下拉框可切换“自动 / 单 Y 轴 / 强制双 Y 轴”。
+- 鼠标滚轮缩放、左键拖拽平移、双击或点击“重置视图 (Auto Range)”恢复默认视图。
+- 左侧统计显示所选字段的样本数、最小、最大、平均和最新值；无效值（NaN）会被忽略。
+- X 轴优先使用 CSV 中的 `timestamp_us`（相对首行秒数），没有时使用行号。
+- 对 `m2_ts` 默认按相对首帧的毫秒数显示，并可过滤与前后点偏差超过 200ms 的坏帧孤立跳变；同时会追加
+  `m2_ts_delta_ms`、`m2_ts_delta_err_ms`、`m2_ts_drift_ms` 派生字段，便于观察调试时间戳趋势。
+
+常用 CSV 字段示例：`imu_yaw`、`m0_spd`、`m0_ang`、`m0_curr`、`baro_press`、`bms_v`、`bms_curr`、`ble_level` 等。
+
+说明：
+
+- 该工具为离线 GUI 分析工具，没有终端面板回退；无图形环境时会启动失败。
+- 录制文件可通过 `sensor_read_record` 生成（见 Examples Guide）。

@@ -36,8 +36,9 @@ BodyClient(const std::string& sock_path, const std::string& stream_sock_path);
 | `bool request_work_mode(WorkMode mode, uint32_t lease_ms = 0)` | 申请切换控制工作模式。数据采集、存储与只读查询在任何模式下都允许多进程/多客户端执行，无需先申请模式；控制接口（助力挡位/模式、专家参数、力控透传）同时仅允许一个进程使用。模式优先级：`USER_CONTROL` > `AZ_CONTROL` > `NONE`；daemon 启动默认进入 `AZ_CONTROL`，控制权初始归属默认按键响应控制进程（物理按键仅在该进程拥有控制权且模式为 `AZ_CONTROL` 时可用）。<br>• 控制权属于默认按键进程时，新进程申请 `AZ_CONTROL`/`USER_CONTROL` 可获得控制权<br>• 控制权属于非默认进程时，其他进程申请一律拒绝（返回 `false`）<br>• owner 任意 IPC 请求续租 lease（`lease_ms`，0 默认 5000ms，限制 100~600000ms）；owner 进程退出、断联或 lease 过期时，控制权自动归还默认按键进程并回退 `AZ_CONTROL`，同时重新初始化 BLE 助力/专家默认参数<br>• `NONE` 最低优先级，控制写入拒绝；当前 owner 显式申请 `NONE` 会释放控制权并归还默认按键进程<br>• 控制权回到 `AZ_CONTROL` 时始终将驱动器步态控制模式（`gait_mode`）置 0 |
 | `ErrorCode request_work_mode_status(WorkMode mode, uint32_t lease_ms = 0)` | 底层工作模式申请接口，不打印日志、不转换为 `bool`，直接返回 `ErrorCode`：`OK`=申请通过，`MODE_SWITCH_DENIED`=控制权被其他进程占用或优先级不允许，`TIMEOUT`=物理链路断开或 daemon 超时，`INVALID_PARAM`=模式/lease 参数非法，`UNKNOWN`=响应为空/未知；IPC 传输失败返回对应的 `BodyOsError` 错误码。适合调用方按错误码自行解析提示。 |
 | `WorkMode get_work_mode() const` | 查询当前守护进程所处的工作模式。 |
+| `std::optional<DirectControlStatus> get_direct_control_status() const` | 只读查询直控状态（不改变控制权；owner 调用会按现有规则续租）：当前 `WorkMode`、链路状态、`USER_CONTROL` 是否仍激活、最近一次退出原因 `exit_reason`/递增序号 `exit_seq`，以及最近力矩限幅、角度越限、速度越限掩码。可在高频力矩循环中每 200ms 轮询，及时发现 daemon 安全退出；daemon 不可达时返回 `std::nullopt`。 |
 
-> **⚠️ 安全提示**：申请 `USER_CONTROL` 或 `AZ_CONTROL` 模式时，底层会强制进行安全停机（失能电机）并切换步态控制权。如果链路不通，申请会被 daemon 拒绝并返回 `false`。
+> **⚠️ 安全提示**：申请 `USER_CONTROL` 或 `AZ_CONTROL` 模式时，底层会强制进行安全停机（失能电机）并切换步态控制权。如果链路不通，申请会被 daemon 拒绝并返回 `false`。`USER_CONTROL` 期间如果检测到驱动器报警、高温、通信断开/超时或力矩指令看门狗超时，daemon 会自动零力矩并退出直控，随后必须重新执行模式申请与使能流程。
 >
 > **拒绝原因解析**：`bodyos::work_mode_denied_reason(ErrorCode)` 返回错误码对应的原因文本，`bodyos::print_work_mode_denied_reason(client, requested, code)` 打印完整提示（均定义在 `bodyos/common/errors.hpp`）。
 
@@ -50,7 +51,7 @@ BodyClient(const std::string& sock_path, const std::string& stream_sock_path);
 | 接口签名 | 详细说明 |
 | :--- | :--- |
 | `void set_motor_enable(bool enable, uint8_t node_mask = 0x0F)` | 仅限 `USER_CONTROL`。单向发送指令，最多尝试 3 次，通过驱动器自动上报更新的缓存状态字确认实际存在节点。节点由有效的 BLE 心跳设备类型确定（心跳超时 `max(3000ms, ble_ms*2+500ms)`），仅向存在的节点下发；心跳无效、设备类型不支持或确认失败时抛出异常。失能时若无法确定设备类型，仍会尝试发送一次后报错。`node_mask`：`0x01`左髋、`0x02`右髋、`0x04`左膝、`0x08`右膝，`0x0F` 或 `0x00` 表示全部。 |
-| `void set_torque(uint8_t node_mask, const float nm[4])` | 下发力矩 (Nm)。<br>**限幅**：`[-2.0, 2.0]`。 |
+| `void set_torque(uint8_t node_mask, const float nm[4])` | 下发力矩 (Nm)。<br>**SDK 限幅**：`[-2.0, 2.0]`；daemon 侧还会按硬件档案 `direct_control.max_torque_nm` 再次限幅并过滤 NaN/Inf。<br>**直控保护**：关节角度超出 `[-40, 112.5]°` 或转速超出直控速度限值时，该关节输出强制为 0；驱动器报警、高温、通信断开/超时或力矩指令停止超过看门狗时间时，daemon 自动零输出并退出 `USER_CONTROL`，需要重新执行模式申请/使能流程。 |
 | `void set_velocity(uint8_t node_mask, const float turn_s[4])` | **当前关闭**：直接抛出 `BodyOsError`（`NOT_SUPPORTED`），不下发任何请求。原语义为下发速度 (圈/秒)。 |
 | `void set_position(uint8_t node_mask, const float turn[4])` | **当前关闭**：直接抛出 `BodyOsError`（`NOT_SUPPORTED`），不下发任何请求。原语义为下发位置 (圈)。 |
 
@@ -121,6 +122,7 @@ SDK 提供了两套接口：**增量接口**（推荐）与**全量结构体接�
 | :--- | :--- |
 | `std::optional<BleAsistSetReqAck> fetch_ble_assist_status()` | 极速读取当前缓存的助力设置状态，不触发底层 CAN 事务。 |
 | `std::optional<BleAsistSetReqAck> fetch_ble_boost_status()` | 极速读取当前缓存的Boost设置状态，不触发底层 CAN 事务。 |
+| `std::optional<BoostStartCheck> check_boost_start_conditions() const` | 根据最新传感器缓存检查 Boost 启动条件（不在 Boost 模式、EASE/ACC、档位 > 80%、电池 > 50%、心跳 `alarm0 == 0`、冷却 > 60s），返回逐项结果与当前值；无缓存数据返回 `std::nullopt`。纯函数 `evaluate_boost_start_conditions(const AllSensors&)` 也可直接用于已有快照。 |
 | `std::optional<BleAsistSetReqAck> fetch_ble_expert_status()` | 极速读取当前缓存的专家模式设置状态，不触发底层 CAN 事务。 |
 
 ---
@@ -146,13 +148,13 @@ client.reset_communication_stats();
 ```
 
 `CommunicationStats` 提供同步 IPC 往返时间、超时次数、推流帧序号丢包、
-推流间隔抖动及最近链路状态，不增加硬件协议字段。
+推流间隔抖动、各类传感器模块上报统计及最近链路状态，不增加硬件协议字段。
 
 统计分为两级维护：
 
 - 同步 IPC 请求数和超时数由 daemon 聚合并通过 POSIX 共享内存发布，
   所有连接到同一 daemon 的 SDK 进程读取相同快照。
-- IPC RTT、推流接收帧数、推流丢包和流抖动由各 SDK 客户端进程本地维护。
+- IPC RTT、推流接收帧数、推流丢包、流抖动和各模块上报统计由各 SDK 客户端进程本地维护。
 
 共享快照使用 `/bodyos_communication_stats`；可通过
 `BODYOS_COMM_SHM_PATH` 环境变量指定其他段名。读取采用 seqlock，
@@ -175,6 +177,7 @@ client.reset_communication_stats();
 | `stream_interval_jitter_avg_us` | 相邻流帧间隔抖动平均值，单位微秒。 |
 | `stream_interval_jitter_p95_us` | 相邻流帧间隔抖动 P95，单位微秒。 |
 | `link_connected` | 最近一次流快照是否在线。 |
+| `module_stats[8]` | 按 `az::ModuleId` 索引的模块上报统计：`reports`、`rate_hz`、`interval_avg_us`、`interval_jitter_avg_us`、`interval_max_us`、`last_age_ms`、`seen`，由 `AllSensors::module_seq` 变化计算。 |
 
 `reset_communication_stats()` 会清零客户端本地的 RTT 与流接收统计，
 并重新建立本地流序号基准。当前 daemon 聚合计数不会由此客户端调用
@@ -210,7 +213,7 @@ client.reset_communication_stats();
 
 | 头文件 | 主要内容 | 使用场景 |
 | :--- | :--- | :--- |
-| `bodyos/common/types.hpp` | 传感器结构体 `AllSensors`、`SensorData`、`MotorStatus`、`ImuData`、`ImuQuaData`、`BaroStatus`、`BmsStatus`、`LegStatus`；BLE 结构体 `BleHeartStatus`、`BleAsistSetReqAck`、`BleBoostModeReqAck`、`BleExpertModeReqAck`、`BleExpertModeParamGetAck`；`WorkMode` 与 `work_mode_to_string()`；`CommunicationStats`；`LINK_TIMEOUT_MS` | 读取传感器数据、设置工作模式、BLE 控制 |
+| `bodyos/common/types.hpp` | 传感器结构体 `AllSensors`、`SensorData`、`MotorStatus`、`ImuData`、`ImuQuaData`、`BaroStatus`、`BmsStatus`、`LegStatus`；BLE 结构体 `BleHeartStatus`、`BleAsistSetReqAck`、`BleBoostModeReqAck`、`BleExpertModeReqAck`、`BleExpertModeParamGetAck`；`WorkMode` 与 `work_mode_to_string()`；`CommunicationStats`；`DirectControlStatus` 与 `DirectControlExitReason`；`LINK_TIMEOUT_MS` | 读取传感器数据、设置工作模式、BLE 控制、直控状态查询 |
 | `bodyos/az/az_driver_config.hpp` | `DriverControlMode`、`DriverConfigIndex`、`get_config_map()`，以及节点掩码 `NODE_HIP_LEFT`、`NODE_HIP_RIGHT`、`NODE_KNEE_LEFT`、`NODE_KNEE_RIGHT`、`NODE_ALL` | 驱动器配置读写（第 5 节）和 `node_mask` 参数 |
 | `bodyos/common/errors.hpp` | `ErrorCode` 和异常 `BodyOsError`（`code()` 返回错误码） | 捕获接口抛出的异常 |
 | `bodyos/common/alarms.hpp` | `bodyos::alarms` 中的报警位（如 `LEFT_HIP_CAN_COMMUNICATION_ERROR`）、`CRITICAL_MASK`、`to_string()`、`has_critical_alarm()` | 自行解析 `get_ble_alarms()` 或 `BleHeartStatus::alarm0` |

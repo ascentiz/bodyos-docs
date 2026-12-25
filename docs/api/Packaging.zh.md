@@ -38,8 +38,10 @@ sudo ./check_bodyos_dependencies.sh
 
 ## 首次安装
 
+SDK 包名末尾的 `0x` 加 8 位十六进制为 tar.gz 文件的 Adler-32 校验值：
+
 ```bash
-tar xzf bodyos-sdk-v2.0.0.tar.gz
+tar xzf bodyos-sdk-v2.0.0-0x1a2b3c4d.tar.gz
 cd bodyos-sdk-2.0.0
 sudo ./bodyos_sdk_install.sh
 ```
@@ -71,8 +73,9 @@ daemon 启动后会等待最多约 30 秒，检查控制 IPC 应答和推流 soc
 
 ## 升级
 ```bash
-sudo ./bodyos_sdk_upgrade.sh bodyos-sdk-v2.1.0.tar.gz
+sudo ./bodyos_sdk_upgrade.sh bodyos-sdk-v2.1.0-0x1a2b3c4d.tar.gz
 ```
+升级脚本会从包名解析 Adler-32 并校验 tar.gz 文件，校验失败或包名缺少校验值时拒绝升级。
 自动完成：解压 → 编译 Python SDK → 对比 systemd → 停止旧服务和残留进程 → 原子切换 symlink → 重启 → 失败回滚 → 清理旧版本。
 升级会为 `systemctl stop` 设置超时，并在切换前扫描部署目录、`bodyos-daemon`、`sensor_monitor_server`
 及旧服务 `MainPID`，先 `SIGTERM`、超时后 `SIGKILL`，确保旧进程不再占用串口/CAN；`bodyos-smart-network`

@@ -91,19 +91,31 @@ python3 /opt/bodyos/current/python/examples/body_expert_control.py --smooth 50 -
 
 ### 运行方式
 ```bash
-# C++ (开始执行 Boost)
-/opt/bodyos/current/bin/body_boost_control -m 0
+# C++ (开始 Boost)
+/opt/bodyos/current/bin/body_boost_control --start
+
+# C++ (停止 Boost)
+/opt/bodyos/current/bin/body_boost_control --stop
+
+# C++ (检查 Boost 启动条件)
+/opt/bodyos/current/bin/body_boost_control --check
 
 # Python
-python3 /opt/bodyos/current/python/examples/body_boost_control.py -m 0
+python3 /opt/bodyos/current/python/examples/body_boost_control.py --start
+python3 /opt/bodyos/current/python/examples/body_boost_control.py --stop
+python3 /opt/bodyos/current/python/examples/body_boost_control.py --check
 ```
-*   `-m` (mode): `boost_mode` 取值，0=开始执行 Boost，1。
+*   `--start`: 开始执行 Boost（下发 `boost_mode=0`）。
+*   `--stop`: 停止 Boost（下发 `boost_mode=1`）。
+*   `-c, --check`: 检查 Boost 启动条件并逐项打印是否满足。
 *   `-r` (read): 仅从本地缓存读取当前 Boost 状态并退出。
+*   `--start` 后 2 秒内未观察到 `turbo_mode=1` 时，会自动打印未满足的启动条件。
 
 ### 核心逻辑与安全机制
 1.  **权限接管**：写入前先申请 `AZ_CONTROL` 并检测 `gait_mode`，不为 0 时先切换并**回读验证**。
 2.  **增量更新**：`update_ble_boost` 先同步心跳状态作为基准，仅修改 `boost_mode`。
-3.  **异步下发**：请求为单向发送，示例仅提示"请求已发送"，不代表设备已确认。
+3.  **启动条件检查**：`--check` 调用 SDK 通用接口 `BodyClient::check_boost_start_conditions()`，逐项检查当前不是 Boost 模式（`turbo_mode == 0`）、助力模式为 EASE/ACC、助力档位 `> 80%`、电池电量 `> 50%`、心跳错误码为空（`alarm0 == 0`）、冷却时间 `> 60s`（`turbo_time > 60`）。
+4.  **异步下发**：请求为单向发送，示例等待心跳确认最终 `turbo_mode` 状态；未观察到状态变化时会打印检查结果帮助定位原因。
 
 ---
 
@@ -123,13 +135,14 @@ python3 /opt/bodyos/current/python/examples/direct_motor_control.py -m 0 -n 0x0F
 *   `-n`: 节点掩码 (15 或 0x0F 代表全部四个电机)
 *   `-v`: 目标值，默认为 `0.1`（左右电机对称安装，统一以右侧为基准：`m0` 左髋、`m2` 左膝在 daemon 下发前自动取反，因此四个节点填同一数值时左右实际转向相反）
 *   `-t`: 控制持续时间，单位秒，默认为 `5.0`
+*   `-f`: 控制频率，单位 Hz，默认为 `100`，范围为 `100~500`（例如 `-f 250`）
 *   `-c`: 可选 CPU 亲和性，例如 `--cpu 2` 或 `--cpu 2,3`（仅在 Linux 生效）
 *   `-r`: 仅读取当前控制模式并退出
 
-控制循环以 500Hz（2ms 周期）定时发送力矩指令。
+控制循环默认以 100Hz（10ms 周期）定时发送力矩指令（可通过 `-f/--freq` 调整，范围 100~500Hz），并每 200ms 调用 `get_direct_control_status()` 检查 daemon 是否仍在 `USER_CONTROL`、链路是否在线；若 daemon 因安全保护退出，则立即停止控制循环并打印退出原因和限幅/越限掩码。
 
 ### 核心逻辑与安全机制
 1.  **运行前确认**：非只读模式启动后会显示安全警告并要求输入 `y` 确认后才继续。
 2.  **强制接管**：先申请 `USER_CONTROL` 模式（daemon 在切换模式时已将 `gait_mode` 置 1），示例随后**回读验证**确认接管成功后，才下发使能指令。
-3.  **物理安全限幅**：在把值发送给驱动器前，代码强制进行安全范围限制（力矩 ±2.0Nm，速度 ±40 turn/s，位置 ±32 圈），越界直接拒绝。
+3.  **物理安全限幅**：在把值发送给驱动器前，代码强制进行安全范围限制（力矩 ±2.0Nm，速度 ±40 turn/s，位置 ±32 圈），越界直接拒绝。daemon 侧也会按硬件档案 `direct_control` 参数再次限幅；关节角度超出 `[-40, 112.5]°` 或速度越限时，该关节输出强制为 0；驱动器报警、高温、通信断开/超时或力矩指令看门狗超时时自动零输出并退出 `USER_CONTROL`，需要重新执行打开流程。
 4.  **退出保护**：示例在交还控制前发送零速度并请求失能。失能指令单向发送，但会等待驱动器自动上报更新缓存以确认状态；失败时会报错，不能保证电机已停止。使能失败时，示例也会尝试失能。
