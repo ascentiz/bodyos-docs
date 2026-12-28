@@ -2,7 +2,7 @@
 
 [← 返回 BodyOS SDK 开发者手册](./README.zh.md)
 
-本指南详细讲解 SDK 交付包中 `bin/`（C++）和 `python/examples/` 目录下的 5 个官方 Demo，帮助您快速理解 BodyOS SDK 的最佳实践与安全机制。
+本指南详细讲解 SDK 交付包中 `bin/`（C++）和 `python/examples/` 目录下的 5 个官方 Demo，帮助您快速理解 BodyOS SDK 的最佳实践与安全机制。示例源码位于 [bodyos-sdk](https://github.com/ascentiz/bodyos-sdk) 仓库的 [examples/cpp](https://github.com/ascentiz/bodyos-sdk/tree/main/examples/cpp) 和 [examples/python](https://github.com/ascentiz/bodyos-sdk/tree/main/examples/python)。
 
 > **📌 通用提示**：
 > *   **C++ 示例**：编译后输出在 SDK 包的 `bin/` 目录中（安装后位于 `/opt/bodyos/current/bin/`）。

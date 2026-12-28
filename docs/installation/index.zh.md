@@ -2,6 +2,11 @@
 
 本页用于发布和下载 BodyOS SDK 软件包。每个正式版本将提供版本号、适用平台、文件大小、SHA-256 校验值和安装说明。
 
+## SDK 仓库与下载
+
+- SDK 源码仓库：[ascentiz/bodyos-sdk](https://github.com/ascentiz/bodyos-sdk)（公开头文件、C++/Python 示例、安装脚本）
+- SDK 发布包下载：[GitHub Releases](https://github.com/ascentiz/bodyos-sdk/releases)
+
 !!! info "当前状态"
     SDK 压缩包尚未发布。文件经过版本确认和安全检查后，下载入口将在本页启用。
 

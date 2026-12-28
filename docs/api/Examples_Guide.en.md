@@ -2,7 +2,7 @@
 
 [← Back to the BodyOS SDK Developer Guide](./README.en.md)
 
-This guide explains the five official demos under `bin/` (C++) and `python/examples/`, helping you quickly understand BodyOS SDK best practices and safety mechanisms.
+This guide explains the five official demos under `bin/` (C++) and `python/examples/`, helping you quickly understand BodyOS SDK best practices and safety mechanisms. Example sources are in the [bodyos-sdk](https://github.com/ascentiz/bodyos-sdk) repository under [examples/cpp](https://github.com/ascentiz/bodyos-sdk/tree/main/examples/cpp) and [examples/python](https://github.com/ascentiz/bodyos-sdk/tree/main/examples/python).
 
 > **📌 General notes**:
 >

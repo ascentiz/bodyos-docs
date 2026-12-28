@@ -25,6 +25,7 @@
 
 ### BodyOS SDK
 
+- [BodyOS SDK 源码仓库](https://github.com/ascentiz/bodyos-sdk)：公开头文件、C++/Python 示例、安装脚本与 Release 软件包。
 - [SDK 开发者手册](api/README.zh.md)：了解 `bodyos-daemon + 客户端双 Socket` 架构、核心特性、部署、快速接入与常见问题。
 - **API Reference**
     - [C++ API](api/C++_API_Reference.zh.md)：查看 `BodyClient` 的生命周期、控制、传感器、配置、BLE、报警与录制接口。
@@ -34,7 +35,7 @@
 
 ### [官方示例](api/Examples_Guide.zh.md)
 
-阅读 C++ 与 Python 双版本的四个官方示例：
+阅读 C++ 与 Python 双版本的四个官方示例，示例源码见 [examples/cpp](https://github.com/ascentiz/bodyos-sdk/tree/main/examples/cpp) 与 [examples/python](https://github.com/ascentiz/bodyos-sdk/tree/main/examples/python)：
 
 - `sensor_read_record`：传感器读取与异步录制
 - `body_assist_control`：BLE 助力模式控制

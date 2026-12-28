@@ -68,4 +68,9 @@ python scripts/check_docs.py
 
 推送到 `main` 后，`.github/workflows/docs.yml` 会严格构建、运行检查并部署 GitHub Pages。
 
+SDK 源码与发布包托管在 `bodyos-sdk` 仓库：
+
+- 源码：<https://github.com/ascentiz/bodyos-sdk>
+- 发布包：<https://github.com/ascentiz/bodyos-sdk/releases>
+
 内容维护规则见 [AUTHORING.md](AUTHORING.md)，产品范围见 [PRD_v0.5.md](PRD_v0.5.md)。

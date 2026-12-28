@@ -25,6 +25,7 @@ Download an official BodyOS SDK package and review its version, supported platfo
 
 ### BodyOS SDK
 
+- [BodyOS SDK source repository](https://github.com/ascentiz/bodyos-sdk): public headers, C++/Python examples, install scripts, and Release packages.
 - [SDK Developer Guide](api/README.en.md): Learn the `bodyos-daemon + dual client socket` architecture, core capabilities, deployment, quick integration, and troubleshooting guidance.
 - **API Reference**
     - [C++ API](api/C++_API_Reference.en.md): Review the lifecycle, control, sensor, configuration, BLE, alarm, and recording interfaces of `BodyClient`.
@@ -34,7 +35,7 @@ Download an official BodyOS SDK package and review its version, supported platfo
 
 ### [Official Examples](api/Examples_Guide.en.md)
 
-Explore four official examples, each available in C++ and Python:
+Explore four official examples, each available in C++ and Python; the example sources are in [examples/cpp](https://github.com/ascentiz/bodyos-sdk/tree/main/examples/cpp) and [examples/python](https://github.com/ascentiz/bodyos-sdk/tree/main/examples/python):
 
 - `sensor_read_record`: sensor reading and asynchronous recording
 - `body_assist_control`: BLE assist-mode control

@@ -2,6 +2,11 @@
 
 This page is the download and release entry point for BodyOS SDK packages. Each official release will include a version number, supported platform, file size, SHA-256 checksum, and installation instructions.
 
+## SDK Repository and Downloads
+
+- SDK source repository: [ascentiz/bodyos-sdk](https://github.com/ascentiz/bodyos-sdk) (public headers, C++/Python examples, install scripts)
+- SDK package downloads: [GitHub Releases](https://github.com/ascentiz/bodyos-sdk/releases)
+
 !!! info "Current Status"
     No SDK archive has been published yet. The download entry will be enabled after the package version is confirmed and the file passes the required safety checks.
 
