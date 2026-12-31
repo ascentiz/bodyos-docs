@@ -7,7 +7,7 @@ The BodyOS development system consists of four parts: Exo Belt, B-core Pi 1, Bod
 | Component | Role | Current Documentation Scope |
 | --- | --- | --- |
 | Exo Belt | Exoskeleton belt and load-bearing mechanical structure | Mechanical structure, assembly, fitting, and load boundaries; detailed parameters are pending |
-| B-core Pi 1 | Developer-accessible computing and control entry point | Hardware architecture, power supply, connections, and board interfaces; detailed parameters are pending |
+| B-core Pi 1 | Developer-accessible computing and control entry point | Hardware specifications, power and startup, network and bus interfaces, onboard I/O, and software runtime environment |
 | BodyOS SDK | Developer access layer | SDK architecture, C++/Python APIs, and official examples |
 | Exoskeleton Unit | Encapsulated device execution unit | Internal hardware and device drivers are not exposed to users; the unit performs local device driving and enforces final safety constraints |
 
@@ -44,7 +44,7 @@ The standard development path is to deploy and run an application on B-core Pi 1
 - Whether a control request is executed, and which final safety constraints apply during execution, are jointly governed by the encapsulated unit and the published software interfaces.
 
 !!! note "Documentation Status"
-    This page defines the product components and development boundaries. Mechanical dimensions, electrical specifications, interface definitions, and the support matrix will be added after confirmation by the development team. Unconfirmed information will not be published as a formal specification.
+    This page defines the product components and development boundaries. Hardware specifications and interfaces for B-core Pi 1 are documented on its hardware page. Mechanical dimensions, electrical limits not listed there, and the support matrix will be added after confirmation by the development team; unconfirmed information will not be published as a formal specification.
 
 ## Continue Reading
 
