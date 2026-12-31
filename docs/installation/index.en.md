@@ -1,65 +1,77 @@
 # Installation
 
-This page is the download and release entry point for BodyOS SDK packages. Each official release will include a version number, supported platform, file size, SHA-256 checksum, and installation instructions.
+This page provides download, verification, first-time installation, and uninstall instructions for official BodyOS SDK packages.
 
 ## SDK Repository and Downloads
 
 - SDK source repository: [ascentiz/bodyos-sdk](https://github.com/ascentiz/bodyos-sdk) (public headers, C++/Python examples, install scripts)
 - SDK package downloads: [GitHub Releases](https://github.com/ascentiz/bodyos-sdk/releases)
+- Current release: [BodyOS SDK v2.0.0](https://github.com/ascentiz/bodyos-sdk/releases/tag/v2.0.0)
 
-!!! info "Current Status"
-    No SDK archive has been published yet. The download entry will be enabled after the package version is confirmed and the file passes the required safety checks.
+!!! info "Current Release"
+    `v2.0.0` is the first public release of the BodyOS SDK, targeting Linux arm64 / Raspberry Pi CM5 (B-core Pi 1).
 
 ## SDK Downloads
 
 | Version | Platform | Package | Size | SHA-256 |
 | --- | --- | --- | --- | --- |
-| Pending | To be confirmed | No download available | — | — |
+| v2.0.0 | Linux arm64 / CM5 | [bodyos-sdk-v2.0.0-0xd4f1736e.tar.gz](https://github.com/ascentiz/bodyos-sdk/releases/download/v2.0.0/bodyos-sdk-v2.0.0-0xd4f1736e.tar.gz) | 1.27 MiB (1,331,720 bytes) | `e1d77d89128897f903e009dae044e35702bf513bca14094160799db9111cca34` |
+
+SHA-256 checksum file: [bodyos-sdk-v2.0.0-0xd4f1736e.tar.gz.sha256](https://github.com/ascentiz/bodyos-sdk/releases/download/v2.0.0/bodyos-sdk-v2.0.0-0xd4f1736e.tar.gz.sha256)
 
 ## Verify the Download
 
-Every official package will be published with a SHA-256 checksum. After downloading it, run the following command on macOS or Linux:
-
 ```bash
-shasum -a 256 <downloaded-file>.gz
+sha256sum -c bodyos-sdk-v2.0.0-0xd4f1736e.tar.gz.sha256
 ```
 
-The result must exactly match the SHA-256 value published on this page. Do not extract or install a package if the values differ.
+The output `bodyos-sdk-v2.0.0-0xd4f1736e.tar.gz: OK` confirms the download. Do not extract or install the package if verification fails.
 
-## Extract the Package
+## First-Time Installation
 
-The command depends on the delivered file format:
-
-=== "`.tar.gz` package"
-
-    ```bash
-    tar -xzf <package-name>.tar.gz
-    ```
-
-=== "Single `.gz` file"
-
-    ```bash
-    gzip -dk <file-name>.gz
-    ```
-
-If extraction produces a Python `.whl` file, install it with:
+On a CM5, extract the package, check runtime dependencies, and run the installer:
 
 ```bash
-python3 -m pip install ./<package-name>.whl
+tar xzf bodyos-sdk-v2.0.0-0xd4f1736e.tar.gz
+cd bodyos-sdk-2.0.0
+sudo ./check_bodyos_dependencies.sh
+sudo ./bodyos_sdk_install.sh
 ```
 
-!!! note "Installation Details Pending"
-    The final file name, version, supported platforms, Python versions, dependencies, and installation command depend on the package delivered by the development team. Do not infer the actual package name from the examples on this page.
+To use a custom deployment path for the first installation:
+
+```bash
+sudo ./bodyos_sdk_install.sh --root /usr/local/bodyos
+```
+
+No third-party demo is deployed by default. Deploy optional demos during the first installation, or append them after installing the same SDK version:
+
+```bash
+sudo ./bodyos_sdk_install.sh --list-demos
+sudo ./bodyos_sdk_install.sh --demo rayneo_glasses
+sudo ./bodyos_sdk_install.sh --all-demos
+```
+
+Runtime requirements: Python 3.8+, plus `python3`, `zlib1g`, `libgpiod3`, `libsystemd0`, `libssl-dev`, `libyaml-0-2`, `bluez`, `systemd`, `udev`, `tar`, and `coreutils`. See the [SDK Deployment Guide](../api/Packaging.en.md) for details.
 
 ## Verify the Installation
 
-When the first official package is released, this section will provide:
+```bash
+bodyos-daemon --version
+systemctl status bodyos-daemon.service
+ls -la /opt/bodyos/current
+python3 -c "from bodyos import BodyClient; print(BodyClient)"
+```
 
-- A package-version command
-- A `BodyClient` import check
-- A connection check for `bodyos-daemon`
-- A supported platform and Python version matrix
-- Upgrade, downgrade, and uninstall procedures
+Confirm that `bodyos-daemon --version` includes `BodyOS Daemon v2.0.0` and that `/opt/bodyos/current` points to `/opt/bodyos/v2.0.0`. If the RayNeo demo was deployed, check `systemctl status rayneo-glasses-demo.service`.
+
+## Uninstall
+
+```bash
+sudo ./bodyos_sdk_upgrade.sh --uninstall --yes
+```
+
+Uninstall removes `/etc/bodyos` by default; add `--keep-config` to preserve configuration. Upgrade and rollback commands will be added when subsequent versions are released. See the [SDK Deployment Guide](../api/Packaging.en.md) for current details.
 
 ## Continue Reading
 

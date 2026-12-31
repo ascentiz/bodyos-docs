@@ -1,65 +1,77 @@
 # Installation
 
-本页用于发布和下载 BodyOS SDK 软件包。每个正式版本将提供版本号、适用平台、文件大小、SHA-256 校验值和安装说明。
+本页提供 BodyOS SDK 官方发布包的下载、校验、首次安装和卸载说明。
 
 ## SDK 仓库与下载
 
 - SDK 源码仓库：[ascentiz/bodyos-sdk](https://github.com/ascentiz/bodyos-sdk)（公开头文件、C++/Python 示例、安装脚本）
 - SDK 发布包下载：[GitHub Releases](https://github.com/ascentiz/bodyos-sdk/releases)
+- 当前版本发布页：[BodyOS SDK v2.0.0](https://github.com/ascentiz/bodyos-sdk/releases/tag/v2.0.0)
 
-!!! info "当前状态"
-    SDK 压缩包尚未发布。文件经过版本确认和安全检查后，下载入口将在本页启用。
+!!! info "当前版本"
+    `v2.0.0` 是 BodyOS SDK 首个公开发布版本，面向 Linux arm64 / Raspberry Pi CM5（B-core Pi 1）。
 
 ## SDK 下载
 
 | 版本 | 适用平台 | 软件包 | 大小 | SHA-256 |
 | --- | --- | --- | --- | --- |
-| 待发布 | 待确认 | 暂无下载 | — | — |
+| v2.0.0 | Linux arm64 / CM5 | [bodyos-sdk-v2.0.0-0xd4f1736e.tar.gz](https://github.com/ascentiz/bodyos-sdk/releases/download/v2.0.0/bodyos-sdk-v2.0.0-0xd4f1736e.tar.gz) | 1.27 MiB（1,331,720 字节） | `e1d77d89128897f903e009dae044e35702bf513bca14094160799db9111cca34` |
+
+SHA-256 校验文件：[bodyos-sdk-v2.0.0-0xd4f1736e.tar.gz.sha256](https://github.com/ascentiz/bodyos-sdk/releases/download/v2.0.0/bodyos-sdk-v2.0.0-0xd4f1736e.tar.gz.sha256)
 
 ## 下载后校验
 
-正式软件包发布时，本页会同时给出 SHA-256。下载后可在 macOS 或 Linux 中执行：
-
 ```bash
-shasum -a 256 <下载的文件名>.gz
+sha256sum -c bodyos-sdk-v2.0.0-0xd4f1736e.tar.gz.sha256
 ```
 
-命令输出必须与本页公布的 SHA-256 完全一致。若不一致，请勿解压或安装。
+输出 `bodyos-sdk-v2.0.0-0xd4f1736e.tar.gz: OK` 表示校验通过。若校验失败，请勿解压或安装。
 
-## 解压方式
+## 首次安装
 
-具体命令取决于交付文件的实际格式：
-
-=== "`.tar.gz` 软件包"
-
-    ```bash
-    tar -xzf <软件包名称>.tar.gz
-    ```
-
-=== "单文件 `.gz`"
-
-    ```bash
-    gzip -dk <文件名称>.gz
-    ```
-
-如果解压后得到 Python `.whl` 文件，可通过以下方式安装：
+在 CM5 上解压并检查运行依赖，然后执行安装脚本：
 
 ```bash
-python3 -m pip install ./<软件包名称>.whl
+tar xzf bodyos-sdk-v2.0.0-0xd4f1736e.tar.gz
+cd bodyos-sdk-2.0.0
+sudo ./check_bodyos_dependencies.sh
+sudo ./bodyos_sdk_install.sh
 ```
 
-!!! note "安装参数待确认"
-    正式文件名、版本、支持的平台、Python 版本、依赖和最终安装命令以开发团队交付的软件包为准。不要根据本页示例猜测实际包名。
+首次安装可指定自定义部署路径：
+
+```bash
+sudo ./bodyos_sdk_install.sh --root /usr/local/bodyos
+```
+
+默认不部署任何第三方 Demo。需要时可在首次安装时选择，或在同版本已安装后追加：
+
+```bash
+sudo ./bodyos_sdk_install.sh --list-demos
+sudo ./bodyos_sdk_install.sh --demo rayneo_glasses
+sudo ./bodyos_sdk_install.sh --all-demos
+```
+
+运行依赖：Python 3.8+，以及 `python3`、`zlib1g`、`libgpiod3`、`libsystemd0`、`libssl-dev`、`libyaml-0-2`、`bluez`、`systemd`、`udev`、`tar`、`coreutils`。完整说明见 [SDK 部署指南](../api/Packaging.zh.md)。
 
 ## 安装后验证
 
-正式版本发布时，本节将提供：
+```bash
+bodyos-daemon --version
+systemctl status bodyos-daemon.service
+ls -la /opt/bodyos/current
+python3 -c "from bodyos import BodyClient; print(BodyClient)"
+```
 
-- 包版本查询命令
-- `BodyClient` 导入检查
-- 与 `bodyos-daemon` 的连接检查
-- 支持的平台与 Python 版本矩阵
-- 升级、降级和卸载方法
+确认 `bodyos-daemon --version` 输出包含 `BodyOS Daemon v2.0.0`，`/opt/bodyos/current` 指向 `/opt/bodyos/v2.0.0`。若部署了 RayNeo Demo，可检查 `systemctl status rayneo-glasses-demo.service`。
+
+## 卸载
+
+```bash
+sudo ./bodyos_sdk_upgrade.sh --uninstall --yes
+```
+
+默认卸载会删除 `/etc/bodyos`；需要保留配置时添加 `--keep-config`。升级与回滚命令将在后续版本发布时补充，当前详细用法见 [SDK 部署指南](../api/Packaging.zh.md)。
 
 ## 继续阅读
 
