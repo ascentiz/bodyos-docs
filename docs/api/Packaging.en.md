@@ -72,6 +72,40 @@ After the daemon starts, it waits up to approximately 30 seconds to check the co
 This does not guarantee that the hardware link or sensor data is healthy. If startup or readiness checks fail, installation
 files and `current` are retained for troubleshooting. Check `journalctl -u bodyos-daemon -n 50 --no-pager`.
 
+## Optional Third-Party Demos
+
+The `3rd-party-demo/<demo>/` directories in the SDK package are optional components and are **not deployed by default**. Both the installer and the upgrader accept the same options:
+
+- `--list-demos`: list optional demo names in this package and exit
+- `--demo <name>`: deploy the named demo; repeat the option to select multiple demos
+- `--all-demos`: deploy every demo in the package
+- `--demo all`: equivalent to `--all-demos`
+
+```bash
+# Install: no demo is deployed by default
+sudo ./bodyos_sdk_install.sh
+
+# Install: deploy selected demos (repeatable)
+sudo ./bodyos_sdk_install.sh --demo rayneo_glasses
+sudo ./bodyos_sdk_install.sh --demo rayneo_glasses --demo <other_demo>
+
+# Install: deploy all demos
+sudo ./bodyos_sdk_install.sh --all-demos
+
+# Upgrade: no demo is deployed by default; select explicitly when needed
+sudo ./bodyos_sdk_upgrade.sh bodyos-sdk-v2.1.0-0x1a2b3c4d.tar.gz --demo rayneo_glasses
+sudo ./bodyos_sdk_upgrade.sh bodyos-sdk-v2.1.0-0x1a2b3c4d.tar.gz --all-demos
+sudo ./bodyos_sdk_upgrade.sh bodyos-sdk-v2.1.0-0x1a2b3c4d.tar.gz --list-demos
+
+# Append demos after installing the same SDK version (does not reinstall core components; extract the matching SDK package first)
+sudo ./bodyos_sdk_install.sh --demo rayneo_glasses
+sudo ./bodyos_sdk_install.sh --all-demos
+```
+
+Each demo uses the same directory layout as the SDK (for example `bin/` and `systemd/`). When selected, its files are installed into the active version directory and its `systemd/*.service` units are installed, enabled and restarted. Unselected demos are not copied into the active version directory and their services are not kept across upgrades. New demos only need to follow the same `3rd-party-demo/<demo>/` convention; the generic install/upgrade scripts do not need to be changed.
+
+When the same SDK version is already installed, rerunning `bodyos_sdk_install.sh` with `--demo` / `--all-demos` enters **append-demo mode**: it only adds the selected demo files and systemd units to the active version directory and enables/restarts those demo services. It does not modify the core SDK, reinstall the Python SDK or restart `bodyos-daemon`. If a different SDK version is installed, use `bodyos_sdk_upgrade.sh` with the demo options instead.
+
 ## Upgrade
 ```bash
 sudo ./bodyos_sdk_upgrade.sh bodyos-sdk-v2.1.0-0x1a2b3c4d.tar.gz

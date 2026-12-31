@@ -35,11 +35,12 @@
 
 ### [官方示例](api/Examples_Guide.zh.md)
 
-阅读 C++ 与 Python 双版本的四个官方示例，示例源码见 [examples/cpp](https://github.com/ascentiz/bodyos-sdk/tree/main/examples/cpp) 与 [examples/python](https://github.com/ascentiz/bodyos-sdk/tree/main/examples/python)：
+阅读 C++ 与 Python 双版本的五个官方示例，示例源码见 [examples/cpp](https://github.com/ascentiz/bodyos-sdk/tree/main/examples/cpp) 与 [examples/python](https://github.com/ascentiz/bodyos-sdk/tree/main/examples/python)：
 
 - `sensor_read_record`：传感器读取与异步录制
 - `body_assist_control`：BLE 助力模式控制
 - `body_expert_control`：专家参数调整
+- `body_boost_control`：Boost 模式控制
 - `direct_motor_control`：底层电机直接控制
 
 ## 建议阅读顺序

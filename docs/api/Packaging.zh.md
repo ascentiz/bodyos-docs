@@ -71,6 +71,40 @@ daemon 启动后会等待最多约 30 秒，检查控制 IPC 应答和推流 soc
 这不代表硬件链路或传感器数据正常。启动或就绪检查失败时，安装文件和
 `current` 保留以供排查，请查看 `journalctl -u bodyos-daemon -n 50 --no-pager`。
 
+## 第三方 Demo（可选）
+
+SDK 包中的 `3rd-party-demo/<demo>/` 是可选组件，**默认不部署**。安装和升级脚本使用同一套参数：
+
+- `--list-demos`：列出当前 SDK 包中可选的 Demo 名称并退出
+- `--demo <name>`：部署指定 Demo，可重复指定多个
+- `--all-demos`：部署包内全部 Demo
+- `--demo all`：等价于 `--all-demos`
+
+```bash
+# 安装：默认不部署任何 Demo
+sudo ./bodyos_sdk_install.sh
+
+# 安装：部署指定 Demo，可重复选择多个
+sudo ./bodyos_sdk_install.sh --demo rayneo_glasses
+sudo ./bodyos_sdk_install.sh --demo rayneo_glasses --demo <other_demo>
+
+# 安装：部署全部 Demo
+sudo ./bodyos_sdk_install.sh --all-demos
+
+# 升级：默认不部署任何 Demo；需要时显式选择
+sudo ./bodyos_sdk_upgrade.sh bodyos-sdk-v2.1.0-0x1a2b3c4d.tar.gz --demo rayneo_glasses
+sudo ./bodyos_sdk_upgrade.sh bodyos-sdk-v2.1.0-0x1a2b3c4d.tar.gz --all-demos
+sudo ./bodyos_sdk_upgrade.sh bodyos-sdk-v2.1.0-0x1a2b3c4d.tar.gz --list-demos
+
+# 已安装同版本 SDK 后追加 Demo（不会重装核心组件，只需解压对应版本的 SDK 包）
+sudo ./bodyos_sdk_install.sh --demo rayneo_glasses
+sudo ./bodyos_sdk_install.sh --all-demos
+```
+
+每个 Demo 按与 SDK 相同的目录结构打包（如 `bin/`、`systemd/`）。被选中时，脚本会把该 Demo 的文件部署到当前版本目录，并把其 `systemd/*.service` 部署、启用并重启；未选择的 Demo 不会进入当前版本目录，升级时也不会保留其服务。新增 Demo 只需按相同约定加入 `3rd-party-demo/<demo>/` 并打包，无需修改通用安装/升级逻辑。
+
+已安装同一版本 SDK 时，再次运行 `bodyos_sdk_install.sh` 并指定 `--demo` / `--all-demos` 会进入**追加安装 Demo**模式：只向当前版本目录增加所选 Demo 的二进制与 systemd unit，并启用/重启对应服务，不修改核心 SDK、不重装 Python SDK 或 `bodyos-daemon`。如果安装的是其他版本 SDK，请使用 `bodyos_sdk_upgrade.sh` 升级并选择 Demo。
+
 ## 升级
 ```bash
 sudo ./bodyos_sdk_upgrade.sh bodyos-sdk-v2.1.0-0x1a2b3c4d.tar.gz

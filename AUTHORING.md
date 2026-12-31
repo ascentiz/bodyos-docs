@@ -33,7 +33,7 @@ SDK 技术内容只来自以下五个开发原稿：
 - `docs/api/C++_API_Reference.zh.md`：C++ 接口参考。
 - `docs/api/Python_API_Reference.zh.md`：Python 接口参考。
 - `docs/api/integration-libraries.zh.md`：第三方传感器与外部设备集成库的规划和交付状态。
-- `docs/api/Examples_Guide.zh.md`：四个官方示例的运行方式、逻辑与安全机制。
+- `docs/api/Examples_Guide.zh.md`：五个官方示例的运行方式、逻辑与安全机制。
 
 产品框架页不得用猜测填充具体规格。每项未知信息应保留“待确认”状态，直到取得负责团队提供的资料。
 

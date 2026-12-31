@@ -123,7 +123,7 @@ The core API descriptions and example code are split into the following document
 - 📗 **[Complete Python API Reference](./Python_API_Reference.en.md)**
     - Covers incremental interfaces, asynchronous recording, stream recovery, public data types, and memory-aligned parsing.
 - 🚀 **[Official Example Guide](./Examples_Guide.en.md)**
-    - Provides detailed explanations and safety mechanisms for four core demos, including C++ and Python versions of `sensor_read_record` and `body_assist_control`.
+    - Provides detailed explanations and safety mechanisms for five core demos, including C++ and Python versions of `sensor_read_record` and `body_assist_control`.
 
 ## ❓ Frequently Asked Questions
 

@@ -35,11 +35,12 @@ Download an official BodyOS SDK package and review its version, supported platfo
 
 ### [Official Examples](api/Examples_Guide.en.md)
 
-Explore four official examples, each available in C++ and Python; the example sources are in [examples/cpp](https://github.com/ascentiz/bodyos-sdk/tree/main/examples/cpp) and [examples/python](https://github.com/ascentiz/bodyos-sdk/tree/main/examples/python):
+Explore five official examples, each available in C++ and Python; the example sources are in [examples/cpp](https://github.com/ascentiz/bodyos-sdk/tree/main/examples/cpp) and [examples/python](https://github.com/ascentiz/bodyos-sdk/tree/main/examples/python):
 
 - `sensor_read_record`: sensor reading and asynchronous recording
 - `body_assist_control`: BLE assist-mode control
 - `body_expert_control`: expert parameter adjustment
+- `body_boost_control`: BLE Boost-mode control
 - `direct_motor_control`: direct low-level motor control
 
 ## Recommended Reading Order
