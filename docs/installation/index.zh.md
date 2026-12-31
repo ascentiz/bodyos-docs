@@ -29,12 +29,26 @@ sha256sum -c bodyos-sdk-v2.0.0-0xd4f1736e.tar.gz.sha256
 
 ## 首次安装
 
-在 CM5 上解压并检查运行依赖，然后执行安装脚本：
+在 CM5 上解压并检查运行依赖：
 
 ```bash
 tar xzf bodyos-sdk-v2.0.0-0xd4f1736e.tar.gz
 cd bodyos-sdk-2.0.0
 sudo ./check_bodyos_dependencies.sh
+```
+
+!!! warning "出厂已预装旧版 v2.0.0 的设备"
+    设备出厂时已自带旧版 `v2.0.0`。安装脚本不会覆盖已有安装或 `/opt/bodyos/v2.0.0` 目录，直接执行 `bodyos_sdk_install.sh` 会被拒绝。请先卸载出厂旧版本，再执行首次安装：
+
+    ```bash
+    sudo ./bodyos_sdk_upgrade.sh --uninstall --yes
+    ```
+
+    卸载默认会删除 `/etc/bodyos`；如需保留自定义配置，请先备份，或在卸载时添加 `--keep-config`。
+
+确认旧版本已卸载（全新设备可跳过卸载），然后执行首次安装：
+
+```bash
 sudo ./bodyos_sdk_install.sh
 ```
 

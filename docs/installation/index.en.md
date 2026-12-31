@@ -29,12 +29,26 @@ The output `bodyos-sdk-v2.0.0-0xd4f1736e.tar.gz: OK` confirms the download. Do n
 
 ## First-Time Installation
 
-On a CM5, extract the package, check runtime dependencies, and run the installer:
+On a CM5, extract the package and check runtime dependencies:
 
 ```bash
 tar xzf bodyos-sdk-v2.0.0-0xd4f1736e.tar.gz
 cd bodyos-sdk-2.0.0
 sudo ./check_bodyos_dependencies.sh
+```
+
+!!! warning "Devices with the factory-installed legacy v2.0.0"
+    Devices ship with an earlier build labeled `v2.0.0`. The installer does not overwrite an existing installation or the `/opt/bodyos/v2.0.0` directory, so `bodyos_sdk_install.sh` is rejected until the old installation is removed. Uninstall the factory version before the first-time installation:
+
+    ```bash
+    sudo ./bodyos_sdk_upgrade.sh --uninstall --yes
+    ```
+
+    Uninstall removes `/etc/bodyos` by default. Back up custom configuration first, or add `--keep-config` to the uninstall command.
+
+After the old version is removed (skip this step on a clean device), run the first-time installation:
+
+```bash
 sudo ./bodyos_sdk_install.sh
 ```
 
